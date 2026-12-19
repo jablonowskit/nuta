@@ -30,7 +30,12 @@ interface SpotifyRepository {
      * poprzedni. Domyślnie jeden etap (zwykłe [search]); źródło z wolniejszą częścią wyników
      * (ListenBrainz: playlisty) nadpisuje to, żeby utwory nie czekały na playlisty.
      */
-    fun searchProgressive(query: String): Flow<SearchResult> = flow { emit(search(query)) }
+    fun searchProgressive(
+        query: String,
+        includeTracks: Boolean = true,
+        includeArtists: Boolean = true,
+        includePlaylists: Boolean = true,
+    ): Flow<SearchResult> = flow { emit(search(query)) }
     /**
      * Utwory danego wykonawcy, dociągane z serwisu — nie tylko te, które akurat wpadły
      * w wyniki wyszukiwania. Używane po wejściu w wykonawcę z ekranu Szukaj.

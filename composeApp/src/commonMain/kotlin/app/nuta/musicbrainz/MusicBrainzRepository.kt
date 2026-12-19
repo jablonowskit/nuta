@@ -40,8 +40,8 @@ class MusicBrainzRepository(private val logger: NutaLogger) {
     }
 
     /** Same nagrania — osobno od wykonawców, żeby UI mogło je pokazać bez czekania na drugie żądanie. */
-    suspend fun searchTracks(query: String): List<Track> {
-        val lucene = buildLuceneQuery(query) ?: return emptyList()
+    suspend fun searchTracks(query: String, titlesOnly: Boolean = false): List<Track> {
+        val lucene = buildLuceneQuery(query, titlesOnly) ?: return emptyList()
         val encoded = java.net.URLEncoder.encode(lucene, "UTF-8")
         val tracks = parseRecordings(throttledGet("https://musicbrainz.org/ws/2/recording/?query=$encoded&fmt=json&limit=20"))
         logger.info("MusicBrainz", "search_completed", "Zakończono wyszukiwanie MusicBrainz", fields = mapOf("results" to tracks.size.toString()))
@@ -159,10 +159,19 @@ class MusicBrainzRepository(private val logger: NutaLogger) {
          *
          * Zwraca null dla pustego zapytania (nie ma czego szukać).
          */
-        fun buildLuceneQuery(query: String): String? {
+        fun buildLuceneQuery(query: String, titlesOnly: Boolean = false): String? {
             val words = sanitizeWords(query)
             if (words.isEmpty()) return null
             val boostExact = words.size >= 2
+            // titlesOnly: sekcja Utwory szuka po tytule nagrania — zweryfikowane curlem
+            // 19.12.2026. Zapytanie „tytuł ALBO wykonawca” dla „red right hand” dawało
+            // na czele nagrania zespołu Red Right Hand („Aghast I Stare”, „God Said”…),
+            // a utwory o tym tytule spychało poza pierwszą dziesiątkę. Samo pole
+            // recording zwraca „Red Right Hand” od pierwszego wyniku. Wykonawcy mają
+            // osobne zapytanie ws/2/artist.
+            if (titlesOnly) {
+                return words.joinToString(" AND ") { luceneClause("recording", it, boostExact) }
+            }
             return words.joinToString(" AND ") { """(${luceneClause("recording", it, boostExact)} OR ${luceneClause("artistname", it, boostExact)})""" }
         }
 

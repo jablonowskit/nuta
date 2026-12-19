@@ -11,6 +11,7 @@ import app.nuta.domain.SpotifyRepository
 import app.nuta.musicbrainz.MusicBrainzRepository
 import app.nuta.net.httpGet
 import app.nuta.net.httpPost
+import app.nuta.search.mergeSearchTracks
 import app.nuta.settings.PlaybackSettingsStore
 import java.net.URLEncoder
 import kotlinx.coroutines.CancellationException
@@ -279,27 +280,58 @@ class ListenBrainzRepository(
      * utwory czekały na playlisty, a `playlist/search` bywa martwy i zawsze dobija do 5-sekundowego
      * timeoutu — ekran pokazywał spinner przez całe 5 s, choć utwory były gotowe po ~1 s.
      */
-    override fun searchProgressive(query: String): Flow<SearchResult> = channelFlow {
+    override fun searchProgressive(
+        query: String,
+        includeTracks: Boolean,
+        includeArtists: Boolean,
+        includePlaylists: Boolean,
+    ): Flow<SearchResult> = channelFlow {
         // Utwory, wykonawcy i playlisty niezależnie — każda część trafia na ekran od razu po
         // zakończeniu. Wykonawcy dotąd czekali na utwory (limit MusicBrainz ~1 żądanie/s, więc
         // drugie żądanie to co najmniej +1,1 s), a wszystko razem czekało na playlisty.
         val lock = Mutex()
-        var current = SearchResult(emptyList(), emptyList(), playlistsLoading = true, tracksLoading = true)
+        var current = SearchResult(
+            emptyList(),
+            emptyList(),
+            playlistsLoading = includePlaylists,
+            tracksLoading = includeTracks,
+        )
         suspend fun update(change: (SearchResult) -> SearchResult) = lock.withLock {
             current = change(current)
             send(current)
         }
-        launch {
-            val playlists = searchPlaylists(query)
-            update { it.copy(playlists = playlists.orEmpty(), playlistsUnavailable = playlists == null, playlistsLoading = false) }
+        if (includePlaylists) {
+            launch {
+                val playlists = searchPlaylists(query)
+                update { it.copy(playlists = playlists.orEmpty(), playlistsUnavailable = playlists == null, playlistsLoading = false) }
+            }
         }
-        launch {
-            val tracks = musicBrainz.searchTracks(query)
-            update { it.copy(tracks = tracks, tracksLoading = false) }
-            // Po utworach, nie równolegle: oba żądania i tak idą przez ten sam throttling
-            // MusicBrainz, a utwory są ważniejsze — mają dostać pierwszy slot.
-            val artists = musicBrainz.searchArtists(query)
-            update { it.copy(artists = artists) }
+        if (includeTracks || includeArtists) {
+            launch {
+                if (includeTracks) {
+                    // Utwory zawsze po tytule nagrania — checkbox Wykonawcy włącza osobną
+                    // sekcję artystów, a nie dopasowanie utworów po nazwie zespołu
+                    // („red right hand” vs zespół Red Right Hand, curl 19.12.2026).
+                    // Drugie zapytanie „tytuł albo wykonawca” zostaje dla fraz typu
+                    // „Haddaway What Is Love”: samo pole recording zwraca wtedy covery
+                    // z Haddaway w tytule, a oryginał ma tytuł „What Is Love”.
+                    val titleTracks = musicBrainz.searchTracks(query, titlesOnly = true)
+                    // Puste tytuły + tracksLoading=false pokazałoby „brak wyników” zanim
+                    // dojdzie drugie zapytanie (np. samo „Haddaway” rzadko jest tytułem).
+                    update { it.copy(tracks = titleTracks, tracksLoading = titleTracks.isEmpty()) }
+                    val mixedTracks = musicBrainz.searchTracks(query, titlesOnly = false)
+                    update { it.copy(tracks = mergeSearchTracks(titleTracks, mixedTracks), tracksLoading = false) }
+                }
+                if (includeArtists) {
+                    // Po utworach, nie równolegle: oba żądania i tak idą przez ten sam throttling
+                    // MusicBrainz, a utwory są ważniejsze — mają dostać pierwszy slot.
+                    val artists = musicBrainz.searchArtists(query)
+                    update { it.copy(artists = artists) }
+                }
+            }
+        }
+        if (!includeTracks && !includeArtists && !includePlaylists) {
+            send(current.copy(playlistsLoading = false, tracksLoading = false))
         }
     }
 

@@ -95,6 +95,10 @@ internal data class SearchViewState(
     val searchTracks: Boolean = true,
     val searchArtists: Boolean = true,
     val searchPlaylists: Boolean = true,
+    /** Zakres filtrów, dla którego pobrano [result] — zmiana checkboxa wymaga nowego zapytania MusicBrainz. */
+    val lastSearchTracks: Boolean = true,
+    val lastSearchArtists: Boolean = true,
+    val lastSearchPlaylists: Boolean = true,
     /**
      * Trwa zapytanie sieciowe do bieżącego `query`. Bez tego pola ekran przez cały czas
      * oczekiwania (debounce + samo zapytanie, wydłużone przez retry na 503 z MusicBrainz —

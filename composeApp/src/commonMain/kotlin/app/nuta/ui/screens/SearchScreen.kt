@@ -32,7 +32,9 @@ import app.nuta.core.models.Playlist
 import app.nuta.core.models.SearchResult
 import app.nuta.core.models.Track
 import app.nuta.resources.*
+import app.nuta.search.filterSearchTracks
 import app.nuta.search.matchesLoosely
+import app.nuta.search.searchQueryGroups
 import app.nuta.ui.ArtistSearchCard
 import app.nuta.ui.EmptyState
 import app.nuta.ui.ErrorState
@@ -86,13 +88,25 @@ internal fun SearchScreen(
     LaunchedEffect(settings.dataSource) {
         val source = currentState.resultDataSource
         if (source != null && source != settings.dataSource) {
-            onStateChange(currentState.copy(result = SearchResult(emptyList(), emptyList()), resultDataSource = null, lastExecutedQuery = ""))
+            onStateChange(currentState.copy(
+                result = SearchResult(emptyList(), emptyList()),
+                resultDataSource = null,
+                lastExecutedQuery = "",
+            ))
         }
     }
 
-    // Filtry (searchTracks/Artists/Playlists) tylko zawężają już pobrane wyniki lokalnie
-    // (patrz visibleTracks/visiblePlaylists niżej) — nie powinny wywoływać ponownego zapytania sieciowego.
-    LaunchedEffect(state.query, container.spotifyRepository, settings.dataSource) {
+    // Każdy checkbox włącza wyszukiwanie swojego typu: Utwory po tytule, Wykonawcy po
+    // artystach, Playlisty po playlistach. Zmiana zakresu ponawia zapytanie — samo
+    // ukrycie sekcji zostawiało w limicie 20 nagrania zespołu o nazwie jak tytuł.
+    LaunchedEffect(
+        state.query,
+        state.searchTracks,
+        state.searchArtists,
+        state.searchPlaylists,
+        container.spotifyRepository,
+        settings.dataSource,
+    ) {
         val submittedQuery = state.query
         if (submittedQuery.isBlank()) {
             onStateChange(currentState.copy(
@@ -107,12 +121,15 @@ internal fun SearchScreen(
         // wtedy PlaylistDetails), więc po powrocie LaunchedEffect startuje od nowa — bez tego
         // warunku to samo zapytanie leciało drugi raz do sieci, kasując widoczne już wyniki.
         val alreadyHasResults = state.result.run { tracks.isNotEmpty() || playlists.isNotEmpty() || artists.isNotEmpty() }
+        val sameScope = currentState.lastSearchTracks == currentState.searchTracks &&
+            currentState.lastSearchArtists == currentState.searchArtists &&
+            currentState.lastSearchPlaylists == currentState.searchPlaylists
         // !playlistsLoading: wyjście przed dojściem playlist zostawiłoby inaczej wieczne "szukam playlist".
-        if (submittedQuery == currentState.lastExecutedQuery && alreadyHasResults &&
+        if (submittedQuery == currentState.lastExecutedQuery && alreadyHasResults && sameScope &&
             currentState.resultDataSource == settings.dataSource && !currentState.result.playlistsLoading &&
             !currentState.result.tracksLoading
         ) return@LaunchedEffect
-        delay(400)
+        delay(2_000)
         // Ustawiane DOPIERO po debounce: przy szybkim pisaniu każdy poprzedni LaunchedEffect
         // jest anulowany, zanim tu dotrze, więc spinner nie miga po każdym znaku — tylko gdy
         // zapytanie faktycznie ruszyło do sieci. Bez tego pola ekran przez cały czas
@@ -126,11 +143,25 @@ internal fun SearchScreen(
         val serverSearchTerm = submittedQuery.split(Regex("[|&\\s]+")).filter(String::isNotBlank).distinct().joinToString(" ")
         runCatching {
             // Etapami: utwory pojawiają się od razu, playlisty dochodzą, gdy odpowie ich endpoint.
-            container.spotifyRepository.searchProgressive(serverSearchTerm).collect { partial ->
+            container.spotifyRepository.searchProgressive(
+                serverSearchTerm,
+                includeTracks = currentState.searchTracks,
+                includeArtists = currentState.searchArtists,
+                includePlaylists = currentState.searchPlaylists,
+            ).collect { partial ->
                 if (currentState.query == submittedQuery) {
                     // loading trzyma się, dopóki nie dojdą utwory — inaczej szybka odpowiedź playlist
                     // dawałaby na chwilę "Brak wyników".
-                    onStateChange(currentState.copy(result = partial, error = null, lastExecutedQuery = submittedQuery, loading = partial.tracksLoading, resultDataSource = settings.dataSource))
+                    onStateChange(currentState.copy(
+                        result = partial,
+                        error = null,
+                        lastExecutedQuery = submittedQuery,
+                        lastSearchTracks = currentState.searchTracks,
+                        lastSearchArtists = currentState.searchArtists,
+                        lastSearchPlaylists = currentState.searchPlaylists,
+                        loading = partial.tracksLoading,
+                        resultDataSource = settings.dataSource,
+                    ))
                 }
             }
         }
@@ -198,20 +229,13 @@ internal fun SearchScreen(
             }
         }
         Spacer(Modifier.height(10.dp))
-        // "|" rozdziela grupy OR, w każdej grupie "&" albo spacja rozdziela wymagane słowa (AND).
-        val queryOrGroups = state.query.split("|").map { group ->
-            group.trim().split(Regex("[&\\s]+")).filter(String::isNotBlank)
-        }.filter(List<String>::isNotEmpty)
-        // Każde pole wyboru włącza/ukrywa SWOJĄ sekcję, tak jak "Wykonawcy" i "Playlisty". Wcześniej
-        // "Utwory" znaczyło tylko "dopasowuj po tytule", więc utwory trafione po wykonawcy zostawały
-        // i odznaczenie nie dawało żadnej reakcji (zgłoszone 25.09.2026), a odznaczenie "Wykonawcy"
-        // po cichu wycinało też utwory dopasowane po nazwie wykonawcy.
-        val visibleTracks = if (!state.searchTracks) emptyList() else state.result.tracks.filter { track ->
-            queryOrGroups.isEmpty() || queryOrGroups.any { andWords ->
-                andWords.all { word ->
-                    track.title.matchesLoosely(word) || track.artists.any { it.matchesLoosely(word) }
-                }
-            }
+        val queryOrGroups = searchQueryGroups(state.query)
+        // Utwory zawsze filtrujemy jako utwory (tytuł). Wykonawcy i playlisty mają własne
+        // sekcje — nie dokładają nagrań trafionych wyłącznie po nazwie zespołu.
+        val visibleTracks = if (!state.searchTracks) {
+            emptyList()
+        } else {
+            filterSearchTracks(state.result.tracks, state.query, matchArtistNames = false)
         }
         val visiblePlaylists = if (state.searchPlaylists) state.result.playlists else emptyList()
         // Wykonawcy zawężani tym samym dopasowaniem co utwory (odpornym na diakrytyki),

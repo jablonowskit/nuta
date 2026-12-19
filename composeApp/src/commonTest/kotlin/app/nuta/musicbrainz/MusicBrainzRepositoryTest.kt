@@ -190,6 +190,18 @@ class MusicBrainzRepositoryTest {
     }
 
     @Test
+    fun titlesOnlyQuerySearchesRecordingField() {
+        // Checkbox „tylko Utwory”: bez artistname, inaczej zespół „Red Right Hand”
+        // wygrywa rankingiem z utworami o tym tytule (curl 19.12.2026).
+        assertEquals(
+            "(recording:red^4 OR recording:red*) AND (recording:right^4 OR recording:right*) AND (recording:hand^4 OR recording:hand*)",
+            MusicBrainzRepository.buildLuceneQuery("red right hand", titlesOnly = true),
+        )
+        assertTrue("artistname" !in requireNotNull(MusicBrainzRepository.buildLuceneQuery("red right hand", titlesOnly = true)))
+        assertTrue("artistname" in requireNotNull(MusicBrainzRepository.buildLuceneQuery("red right hand")))
+    }
+
+    @Test
     fun parsesRealArtistSearchResponse() {
         // Prawdziwa odpowiedź ws/2/artist dla zapytania o Haddawaya.
         val body = """
