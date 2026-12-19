@@ -69,6 +69,7 @@ class PlaybackService : MediaSessionService() {
         }
         PlaybackQueueBridge.cachingDataSourceFactory = cacheFactory
         val loudnessProcessor = LoudnessAudioProcessor(settingsStore)
+        PlaybackQueueBridge.loudnessProcessor = loudnessProcessor
         val player = ExoPlayer.Builder(this)
             .setMediaSourceFactory(DefaultMediaSourceFactory(cacheFactory))
             .setLoadControl(loadControl(settingsStore.settings.value.bufferSize))
@@ -344,6 +345,7 @@ class PlaybackService : MediaSessionService() {
 
     override fun onDestroy() {
         PlaybackQueueBridge.cachingDataSourceFactory = null
+        PlaybackQueueBridge.loudnessProcessor = null
         deviceCallback?.let { getSystemService(AudioManager::class.java)?.unregisterAudioDeviceCallback(it) }
         deviceCallback = null
         mediaSession?.run {

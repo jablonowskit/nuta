@@ -18,6 +18,7 @@ import app.nuta.core.models.withInsertedNext
 import app.nuta.core.models.withMoved
 import app.nuta.core.models.withResolvedDuration
 import app.nuta.domain.AudioPlayer
+import app.nuta.settings.LoudnessNormalization
 import app.nuta.settings.PlaybackSettingsStore
 import app.nuta.youtube.YouTubeMediaService
 import app.nuta.youtube.YouTubeResolution
@@ -76,6 +77,12 @@ class Media3AudioPlayer(
     private val prefetchLock = Any()
     private var released = false
     private var preloadJob: Job? = null
+    private var loudnessScanJob: Job? = null
+    private var loudnessSettingsJob: Job? = null
+    /** Adres bieżącego strumienia — tylko do skanu głośności, nigdy nie logowany. */
+    private var currentStreamUrl: String? = null
+    private var currentStreamDurationMs = 0L
+    private var currentStreamContentLength = 0L
     /**
      * Pauza przyszła, zanim [loadTrack] skończył resolve — wtedy nie wolno mu na końcu wołać
      * play(). Inaczej wyłącznik „do końca utworu” (pauza tuż po przejściu na następny) i pauza
@@ -154,6 +161,25 @@ class Media3AudioPlayer(
         // Po reconnect MediaController ExoPlayer w serwisie może już grać — bez sync UI zostaje
         // przy IDLE/pozycji z prefs, mimo że dźwięk leci (przegląd reconnect 2026-10-03).
         scope.launch(Dispatchers.Main) { syncFromPlayer() }
+        // Skan i normalizacja ruszają wyłącznie przy Łagodne/Normalne. Wyłączenie w trakcie
+        // utworu przerywa trwający skan; ponowne włączenie skanuje bieżący strumień od nowa.
+        loudnessSettingsJob = scope.launch {
+            var previous = settingsStore.settings.value.loudnessNormalization
+            settingsStore.settings.collect { settings ->
+                val mode = settings.loudnessNormalization
+                if (mode == previous) return@collect
+                val wasOff = previous == LoudnessNormalization.OFF
+                previous = mode
+                if (mode == LoudnessNormalization.OFF) {
+                    loudnessScanJob?.cancel()
+                    loudnessScanJob = null
+                } else if (wasOff) {
+                    val track = stateFlow.value.currentTrack ?: return@collect
+                    val url = currentStreamUrl ?: return@collect
+                    startLoudnessScan(track, url, currentStreamDurationMs, currentStreamContentLength)
+                }
+            }
+        }
     }
 
     /**
@@ -168,6 +194,9 @@ class Media3AudioPlayer(
         stopTicker()
         cancelStabilityJob()
         preloadJob?.cancel()
+        loudnessScanJob?.cancel()
+        loudnessSettingsJob?.cancel()
+        currentStreamUrl = null
         bridgeQueueJob?.cancel()
         bridgeBufferingJob?.cancel()
         synchronized(prefetchLock) {
@@ -338,6 +367,50 @@ class Media3AudioPlayer(
     }
 
     /**
+     * Skan 9 fragmentów bieżącego utworu. Działa tylko przy włączonej normalizacji
+     * (Łagodne albo Normalne). Startuje po `prepare()`, żeby nie opóźniać dźwięku.
+     * Wynik trafia do procesora tylko wtedy, gdy utwór się w międzyczasie nie zmienił
+     * i ustawienie nadal jest włączone.
+     */
+    private fun startLoudnessScan(track: Track, url: String, durationMs: Long, contentLength: Long) {
+        loudnessScanJob?.cancel()
+        if (settingsStore.settings.value.loudnessNormalization == LoudnessNormalization.OFF) return
+        val processor = PlaybackQueueBridge.loudnessProcessor ?: return
+        val ticket = processor.scanTicket()
+        loudnessScanJob = scope.launch(Dispatchers.IO) {
+            val startedAtMs = System.currentTimeMillis()
+            val rms = runCatching {
+                TrackLoudnessScanner.scanLoudestRms(
+                    url = url,
+                    durationHintMs = durationMs,
+                    contentLength = contentLength,
+                    equalizerPreset = settingsStore.settings.value.equalizer,
+                )
+            }.onFailure { error ->
+                if (error is CancellationException) throw error
+                logger.warn("Media3Player", "loudness_scan_failed", "Skan głośności utworu się nie udał", fields = mapOf(
+                    "track" to track.title,
+                    "reason" to (error.message ?: error::class.simpleName.orEmpty()),
+                ))
+            }.getOrNull()
+            if (settingsStore.settings.value.loudnessNormalization == LoudnessNormalization.OFF) return@launch
+            if (rms == null) {
+                logger.info("Media3Player", "loudness_scan_empty", "Skan głośności nie dał pomiaru — zostaje korekta na żywo", fields = mapOf(
+                    "track" to track.title,
+                    "ms" to (System.currentTimeMillis() - startedAtMs).toString(),
+                ))
+                return@launch
+            }
+            processor.applyScan(ticket, rms)
+            logger.info("Media3Player", "loudness_scan_ready", "Skan głośności ustawił bazę utworu", fields = mapOf(
+                "track" to track.title,
+                "rms" to rms.toString(),
+                "ms" to (System.currentTimeMillis() - startedAtMs).toString(),
+            ))
+        }
+    }
+
+    /**
      * Po starcie utworu przygotowuje następny z kolejki: adres (prefetch) i początek dźwięku.
      * Woła to sam player, nie UI — prefetch z UI zależy od widocznej listy i staje przy
      * wygaszonym ekranie (kompozycja nie dostaje klatek), a wtedy najczęściej leci muzyka.
@@ -472,6 +545,7 @@ class Media3AudioPlayer(
                 ?.takeIf { track.durationMs <= 0 || it < track.durationMs }
             pendingResumePositionMs = 0
             if (!isCurrentLoad(generation, track.id)) return
+            loudnessScanJob?.cancel()
             stateFlow.value = stateFlow.value.copy(
                 status = PlayerStatus.LOADING,
                 positionMs = resumeFromMs ?: 0,
@@ -488,6 +562,8 @@ class Media3AudioPlayer(
             val resolution = resolveForPlayback(track)
             if (!isCurrentLoad(generation, track.id)) return
             val url = resolution.stream.url.use { it }
+            currentStreamUrl = url
+            currentStreamContentLength = resolution.stream.contentLength ?: 0L
             stateFlow.value = stateFlow.value.copy(
                 streamBitrate = resolution.stream.bitrate,
                 streamCodec = resolution.stream.codec,
@@ -512,6 +588,15 @@ class Media3AudioPlayer(
                 "bitrate" to resolution.stream.bitrate.toString(),
             ))
             preloadNextTrack()
+            currentStreamDurationMs = stateFlow.value.durationMs.takeIf { it > 0L }
+                ?: resolution.match.candidate.durationMs
+                ?: 0L
+            startLoudnessScan(
+                track = track,
+                url = url,
+                durationMs = currentStreamDurationMs,
+                contentLength = currentStreamContentLength,
+            )
         } catch (_: CancellationException) {
             // Zmiana kolejki/utworu świadomie anuluje resolve; to nie jest błąd odtwarzania.
         } catch (error: Throwable) {
@@ -564,6 +649,8 @@ class Media3AudioPlayer(
             playbackGeneration++
             loadJob?.cancel()
             loadJob = null
+            loudnessScanJob?.cancel()
+            currentStreamUrl = null
         }
     }
 

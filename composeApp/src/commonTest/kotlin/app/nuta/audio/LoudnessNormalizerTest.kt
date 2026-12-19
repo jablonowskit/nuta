@@ -41,6 +41,9 @@ class LoudnessNormalizerTest {
         val n = normalizer(LoudnessNormalization.OFF)
         assertTrue(!n.active)
         listOf(-1f, -0.5f, 0f, 0.25f, 0.9f).forEach { assertEquals(it, n.processSample(it)) }
+        n.applyTrackScan(10.0.pow(-6.0 / 20.0))
+        assertEquals(1.0, n.gain, "wyłączona normalizacja nie może przyjąć bazy ze skanu")
+        assertEquals(0.9f, n.processSample(0.9f))
     }
 
     @Test
@@ -159,6 +162,62 @@ class LoudnessNormalizerTest {
         val afterLoud = n.gain
         repeat(48_000 * 2 * 3) { n.processSample(sine(-30.0, it)) }
         assertTrue(n.gain <= afterLoud, "po cichym fragmencie gain nie powinien wrócić w górę (${n.gain} > $afterLoud)")
+    }
+
+    @Test
+    fun trackScanAttenuatesQuietIntroFromLoudEstimate() {
+        // Skan 9 fragmentów widzi głośny refren, zanim on zagra. Cicha zwrotka na początku
+        // ma już dostać bazowe ściszenie całego utworu, zamiast czekać na pierwszy szczyt.
+        val n = normalizer(LoudnessNormalization.NORMAL)
+        val loudRms = 10.0.pow(-6.0 / 20.0)
+        n.applyTrackScan(loudRms)
+        repeat(48_000 * 2) { n.processSample(sine(-30.0, it)) }
+        assertTrue(n.gain < 0.5, "po skanie głośnego utworu cichy początek powinien być ściśnięty, gain=${n.gain}")
+    }
+
+    @Test
+    fun trackScanDoesNotBoostQuietTrack() {
+        val n = normalizer(LoudnessNormalization.NORMAL)
+        val quietRms = 10.0.pow(-30.0 / 20.0)
+        n.applyTrackScan(quietRms)
+        var sum = 0.0
+        var counted = 0
+        val total = 48_000 * 2 * 2
+        repeat(total) { i ->
+            val out = n.processSample(sine(-30.0, i))
+            if (i > total / 2) {
+                sum += out.toDouble() * out.toDouble()
+                counted++
+            }
+        }
+        val out = 20 * log10(sqrt(sum / counted))
+        assertEquals(1.0, n.gain, "cichy skan nie może podbić gain")
+        assertTrue(abs(out - -30.0) < 0.5, "cichy utwór po skanie ma zostać nietknięty, wyszło $out dBFS")
+    }
+
+    @Test
+    fun liveCorrectionCanOnlyGoBelowScanBaseline() {
+        val n = normalizer(LoudnessNormalization.NORMAL)
+        n.applyTrackScan(10.0.pow(-12.0 / 20.0))
+        repeat(48_000 * 2 * 2) { n.processSample(sine(-30.0, it)) }
+        val afterScan = n.gain
+        assertTrue(afterScan < 1.0, "skan -12 dBFS powinien zejść poniżej 1.0, gain=$afterScan")
+        repeat(48_000 * 2 * 2) { n.processSample(sine(-4.0, it)) }
+        assertTrue(n.gain < afterScan, "głośniejszy fragment na żywo ma zejść poniżej bazy skanu (${n.gain} >= $afterScan)")
+        val afterLoud = n.gain
+        n.applyTrackScan(10.0.pow(-12.0 / 20.0))
+        repeat(48_000 * 2) { n.processSample(sine(-30.0, it)) }
+        assertTrue(n.gain <= afterLoud + 1e-6, "ponowny skan nie może podnieść gain po głośniejszym fragmencie")
+    }
+
+    @Test
+    fun resetClearsTrackScanBaseline() {
+        val n = normalizer(LoudnessNormalization.NORMAL)
+        n.applyTrackScan(10.0.pow(-6.0 / 20.0))
+        repeat(48_000 * 2) { n.processSample(sine(-30.0, it)) }
+        assertTrue(n.gain < 0.9, "skan miał ściszyć, gain=${n.gain}")
+        n.reset()
+        assertEquals(1.0, n.gain)
     }
 
     @Test

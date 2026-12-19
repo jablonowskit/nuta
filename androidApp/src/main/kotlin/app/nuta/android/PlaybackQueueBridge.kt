@@ -14,6 +14,9 @@ object PlaybackQueueBridge {
         prefetch wczytuje nią początek następnego utworu do cache'u. Null, gdy usługa nie żyje. */
     @Volatile var cachingDataSourceFactory: DataSource.Factory? = null
 
+    /** Procesor normalizacji z usługi odtwarzania — skan w tle oddaje mu bazę utworu. */
+    @Volatile var loudnessProcessor: LoudnessAudioProcessor? = null
+
     @Volatile var onNext: (() -> Unit)? = null
     @Volatile var onPrevious: (() -> Unit)? = null
 

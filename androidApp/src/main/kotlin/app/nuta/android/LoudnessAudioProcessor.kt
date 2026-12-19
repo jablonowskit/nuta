@@ -55,6 +55,7 @@ class LoudnessAudioProcessor(
         val mode = settingsStore.settings.value.loudnessNormalization
         activeMode = mode
         normalizer = LoudnessNormalizer(format.sampleRate, format.channelCount, mode)
+        if (!lastScanRms.isNaN()) normalizer?.applyTrackScan(lastScanRms)
     }
 
     /**
@@ -74,6 +75,7 @@ class LoudnessAudioProcessor(
         if (mode != activeMode) rebuildNormalizer(inputAudioFormat)
         if (settingsStore.settings.value.equalizer != activePreset) rebuildEqualizer(inputAudioFormat)
         consumeNewTrack()
+        consumeScan()
         val current = normalizer
         val eq = equalizer
 
@@ -115,6 +117,16 @@ class LoudnessAudioProcessor(
     @Volatile
     private var newTrackPending = false
 
+    /** Rośnie przy każdym nowym utworze. Spóźniony skan poprzedniego utworu jest ignorowany. */
+    @Volatile
+    private var scanGeneration = 0
+
+    @Volatile
+    private var pendingScanRms = Double.NaN
+
+    /** Ostatni udany skan bieżącego utworu — odtwarzany po przebudowie normalizera (zmiana trybu). */
+    private var lastScanRms = Double.NaN
+
     /**
      * Sygnał "zaczął się nowy utwór" — wołany z `onMediaItemTransition`. Tylko wtedy zerujemy
      * tłumienie: normalizer w obrębie utworu wyłącznie ścisza (zapadka), więc reset przy seeku
@@ -122,6 +134,22 @@ class LoudnessAudioProcessor(
      */
     fun markNewTrack() {
         newTrackPending = true
+        scanGeneration++
+        pendingScanRms = Double.NaN
+        lastScanRms = Double.NaN
+    }
+
+    /** Numer bieżącego utworu — skan startuje z tym biletem i oddaje wynik tylko wtedy, gdy utwór się nie zmienił. */
+    fun scanTicket(): Int = scanGeneration
+
+    /**
+     * Wynik skanu 9 fragmentów. Wołane z wątku IO; zastosowanie dzieje się na wątku audio
+     * w [queueInput], żeby nie ruszać stanu DSP równolegle z [processSample].
+     */
+    fun applyScan(ticket: Int, loudestRms: Double) {
+        if (ticket != scanGeneration) return
+        if (settingsStore.settings.value.loudnessNormalization == LoudnessNormalization.OFF) return
+        pendingScanRms = loudestRms
     }
 
     /**
@@ -136,6 +164,7 @@ class LoudnessAudioProcessor(
             // Seek: pomiar od nowa, ściszenie zostaje.
             normalizer?.clearDelay()
         }
+        consumeScan()
         equalizer?.reset()
     }
 
@@ -146,12 +175,23 @@ class LoudnessAudioProcessor(
         normalizer?.reset()
     }
 
+    private fun consumeScan() {
+        val rms = pendingScanRms
+        if (rms.isNaN()) return
+        pendingScanRms = Double.NaN
+        if (settingsStore.settings.value.loudnessNormalization == LoudnessNormalization.OFF) return
+        lastScanRms = rms
+        normalizer?.applyTrackScan(rms)
+    }
+
     override fun onReset() {
         normalizer = null
         activeMode = null
         equalizer = null
         activePreset = null
         newTrackPending = false
+        pendingScanRms = Double.NaN
+        lastScanRms = Double.NaN
     }
 
     private companion object {

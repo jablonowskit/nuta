@@ -21,12 +21,15 @@ import kotlin.math.sqrt
  * Czysta logika, bez zależności od Androida ani mpv, żeby dała się przetestować jednostkowo;
  * platformowe opakowanie (`AudioProcessor` w Media3) tylko podaje jej próbki.
  *
- * Algorytm (jednoprzebiegowy, bo strumień jest odtwarzany na żywo — nie znamy go z góry):
- * 1. RMS liczony w oknie ~200 ms.
- * 2. Z RMS wynika wzmocnienie potrzebne do trafienia w cel, ograniczone do [maxAttenuation,
+ * Algorytm:
+ * 1. Gdy skan w tle zmierzy 9 fragmentów utworu (10%…90%), najgłośniejsze RMS ustawia bazowe
+ *    ściszenie całego utworu — [applyTrackScan]. Cichego utworu nadal nie podbijamy.
+ * 2. Na żywo RMS liczony w oknie ~200 ms.
+ * 3. Z RMS wynika wzmocnienie potrzebne do trafienia w cel, ograniczone do [maxAttenuation,
  *    maxBoost] (maxBoost=0, więc realnie tylko do [maxAttenuation, 1.0]).
- * 3. Wzmocnienie w obrębie utworu tylko maleje (zapadka) i schodzi płynnie (attack) — nigdy
+ * 4. Wzmocnienie w obrębie utworu tylko maleje (zapadka) i schodzi płynnie (attack) — nigdy
  *    nie wraca w górę, żeby głośność nie falowała. Wraca do 1.0 dopiero [reset] na nowy utwór.
+ *    Korekta na żywo może tylko zejść poniżej bazy ze skanu, gdy bieżący fragment jest głośniejszy.
  * 4. Limiter twardo przycina próbki przekraczające [Ceiling] — ale tylko przy wzmocnieniu > 1.
  *    Przy samym tłumieniu nic nie może wyjść poza oryginał, a obcinanie go do -1.5 dBFS
  *    spłaszczało szczyty dynamicznych nagrań (klasyka, jazz, stare mastery) — zniekształcenie
@@ -91,6 +94,19 @@ class LoudnessNormalizer(
     fun clearDelay() {
         sumOfSquares = 0.0
         samplesInWindow = 0
+    }
+
+    /**
+     * Baza z najgłośniejszego z 9 fragmentów (10%…90%). Wołane, gdy skan w tle się skończy —
+     * także w trakcie odtwarzania. Ściszenie może tylko spaść: jeśli na żywo zdążyliśmy już
+     * zejść niżej, skan tego nie cofa. Cichy wynik nie podnosi gain powyżej 1.0.
+     */
+    fun applyTrackScan(loudestRms: Double) {
+        if (!active) return
+        if (loudestRms <= 0.0) return
+        val rmsDbfs = 20 * log10(loudestRms)
+        if (rmsDbfs < SilenceFloorDbfs) return
+        targetGain = minOf(targetGain, gainFor(loudestRms))
     }
 
     /**
