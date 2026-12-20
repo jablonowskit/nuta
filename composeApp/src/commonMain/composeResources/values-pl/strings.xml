@@ -96,7 +96,7 @@
     <string name="loudness_off">Wyłączone</string>
     <string name="loudness_gentle">Łagodne</string>
     <string name="loudness_normal">Normalne</string>
-    <string name="settings_footer">Domyślne ustawienie: najwyższa jakość AAC i standardowy bufor.</string>
+    <string name="settings_footer">Domyślne ustawienie: jakość auto, kodek auto i standardowy bufor.</string>
     <string name="cache_title">Cache strumieni</string>
     <string name="cache_desc">Zbuforowane dane audio zapisane na tym urządzeniu</string>
     <string name="cache_size_unknown">Obliczanie…</string>

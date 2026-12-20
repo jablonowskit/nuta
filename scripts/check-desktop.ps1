@@ -10,7 +10,7 @@ To NIE zastępuje CI ani Dockera:
 - Nie kompiluje :androidApp (brak lokalnego Android SDK) — pliki androidowe nadal
   weryfikuje wyłącznie CI.
 - Nie buduje APK ani nie tworzy artefaktów do wydania.
-- Nie uruchamia aplikacji (do tego jest scripts/run.ps1 w Dockerze).
+- Nie uruchamia aplikacji (lokalne okno Windows: scripts/run-windows.ps1, Linux w Dockerze: scripts/run.ps1).
 
 Zakres pokrycia jest jednak większy, niż sugeruje nazwa: commonMain to większość kodu
 (UI, parsery JSON, scrobbler, DSP normalizacji, wyszukiwanie), więc błąd w kodzie
@@ -40,44 +40,15 @@ param(
 $ErrorActionPreference = "Stop"
 $projectRoot = Split-Path -Parent $PSScriptRoot
 
-# Desktop celuje w JVM 25 (composeApp/build.gradle.kts), więc host musi mieć JDK 25+.
-# Bez tej kontroli Gradle wywala się komunikatem o toolchainie, z którego nie wynika,
-# że problem jest w wersji Javy na hoście.
-$javaCommand = Get-Command java -ErrorAction SilentlyContinue
-if (-not $javaCommand) {
-    throw "Nie znaleziono polecenia java. Zainstaluj JDK 25+ albo buduj w Dockerze: .\scripts\build.ps1"
+# Desktop celuje w JVM 25. Pierwsza `java` na PATH bywa starszym Oracle JRE,
+# więc tak jak run-windows.ps1 bierzemy Temurin (Eclipse Adoptium).
+. (Join-Path $PSScriptRoot "Resolve-TemurinJdk.ps1")
+$jdkHome = Resolve-TemurinJdkHome -MinimumMajor 25
+if (-not $jdkHome) {
+    throw "Nie znaleziono Temurin JDK 25+ (Eclipse Adoptium). Zainstaluj Temurin 25 albo buduj w Dockerze: .\scripts\build.ps1"
 }
-
-# `java -version` pisze na stderr, a w Windows PowerShell 5.1 przekierowanie 2>&1 na
-# natywnym exe zamienia kazda linie stderr w ErrorRecord (NativeCommandError) i wywala
-# skrypt przy ErrorActionPreference=Stop. Dlatego czytamy wersje z pliku release JDK,
-# a gdy go nie ma — z stderr przy tymczasowo zluzowanej obsludze bledow.
-$versionOutput = ""
-$javaHome = Split-Path -Parent (Split-Path -Parent $javaCommand.Source)
-$releaseFile = Join-Path $javaHome "release"
-if (Test-Path $releaseFile) {
-    $releaseLine = Select-String -Path $releaseFile -Pattern '^JAVA_VERSION=' -ErrorAction SilentlyContinue
-    if ($releaseLine) { $versionOutput = $releaseLine.Line }
-}
-if ([string]::IsNullOrWhiteSpace($versionOutput)) {
-    $previousErrorActionPreference = $ErrorActionPreference
-    $ErrorActionPreference = "Continue"
-    $versionOutput = (& java -version 2>&1 | Out-String)
-    $ErrorActionPreference = $previousErrorActionPreference
-}
-
-# Pasuje i do JAVA_VERSION="25.0.3" z pliku release, i do: openjdk version "25.0.3".
-# (?i) jest konieczne: [regex]::Match jest case-sensitive (w odróżnieniu od operatora
-# -match w PowerShellu), a w pliku release klucz jest kapitalikami.
-$versionMatch = [regex]::Match($versionOutput, '(?i)version[^"]*"(\d+)')
-if ($versionMatch.Success) {
-    $major = [int]$versionMatch.Groups[1].Value
-    if ($major -lt 25) {
-        throw "Wykryto Jave $major, a desktop wymaga JDK 25+ (jvmTarget JVM_25). Zainstaluj nowsza Jave albo buduj w Dockerze."
-    }
-} else {
-    Write-Warning "Nie udalo sie odczytac wersji Javy z: $($versionOutput.Trim())"
-}
+$env:JAVA_HOME = $jdkHome
+$env:Path = "$(Join-Path $jdkHome 'bin');$env:Path"
 
 $gradleArguments = @()
 if (-not $Online) {

@@ -94,7 +94,7 @@
     <string name="loudness_off">Off</string>
     <string name="loudness_gentle">Gentle</string>
     <string name="loudness_normal">Normal</string>
-    <string name="settings_footer">Default: best AAC quality and a standard buffer.</string>
+    <string name="settings_footer">Default: auto quality, auto codec, and a standard buffer.</string>
     <string name="cache_title">Stream cache</string>
     <string name="cache_desc">Buffered audio stream data stored on this device</string>
     <string name="cache_size_unknown">Calculating…</string>

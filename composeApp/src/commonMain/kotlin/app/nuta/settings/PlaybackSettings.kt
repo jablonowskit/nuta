@@ -40,8 +40,8 @@ enum class AppTheme { FOREST, MIDNIGHT, VINYL, EMBER }
 
 data class YouTubePlaybackSettings(
     val fontScale: Float = 1f,
-    val quality: StreamQuality = StreamQuality.BEST,
-    val codec: CodecPreference = CodecPreference.AAC,
+    val quality: StreamQuality = StreamQuality.AUTO,
+    val codec: CodecPreference = CodecPreference.AUTO,
     val bufferSize: BufferSize = BufferSize.STANDARD,
     val loudnessNormalization: LoudnessNormalization = LoudnessNormalization.OFF,
     val youtubeClientProfile: YouTubeClientProfile = YouTubeClientProfile.AUTO,

@@ -157,8 +157,21 @@ compose.desktop {
 }
 
 afterEvaluate {
+    // scripts/run-windows.ps1 podaje te -P przy :composeApp:run. Zmienne środowiska
+    // ustawione w powłoce nie dochodzą do już działającego demona Gradle, więc sesja
+    // (NUTA_SESSION_DIR) i helper logowania muszą wejść jako właściwości projektu.
+    val sessionDir = findProperty("nutaSessionDir") as String?
+    val logDir = findProperty("nutaLogDir") as String?
+    val logLevel = findProperty("nutaLogLevel") as String?
+    val resourcesDir = findProperty("nutaResourcesDir") as String?
     tasks.withType<JavaExec>().configureEach {
         jvmArgs("--add-opens", "java.desktop/sun.awt=ALL-UNNAMED")
         jvmArgs("--add-opens", "java.desktop/java.awt.peer=ALL-UNNAMED")
+        if (!sessionDir.isNullOrBlank()) environment("NUTA_SESSION_DIR", sessionDir)
+        if (!logDir.isNullOrBlank()) environment("NUTA_LOG_DIR", logDir)
+        if (!logLevel.isNullOrBlank()) environment("NUTA_LOG_LEVEL", logLevel)
+        if (!resourcesDir.isNullOrBlank()) {
+            systemProperty("compose.application.resources.dir", resourcesDir)
+        }
     }
 }

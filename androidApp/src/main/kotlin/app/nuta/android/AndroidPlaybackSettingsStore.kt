@@ -60,8 +60,8 @@ class AndroidPlaybackSettingsStore(
 
     private fun read() = YouTubePlaybackSettings(
         fontScale = preferences.getFloat("fontScale", 1f).coerceIn(0.5f, 1f),
-        quality = enumValue(preferences.getString("youtubeQuality", null), StreamQuality.BEST),
-        codec = enumValue(preferences.getString("youtubeCodec", null), CodecPreference.AAC),
+        quality = enumValue(preferences.getString("youtubeQuality", null), StreamQuality.AUTO),
+        codec = enumValue(preferences.getString("youtubeCodec", null), CodecPreference.AUTO),
         bufferSize = enumValue(preferences.getString("youtubeBuffer", null), BufferSize.STANDARD),
         loudnessNormalization = enumValue(preferences.getString("loudnessNormalization", null), LoudnessNormalization.OFF),
         youtubeClientProfile = enumValue(preferences.getString("youtubeClientProfile", null), YouTubeClientProfile.AUTO),

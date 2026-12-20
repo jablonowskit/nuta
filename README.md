@@ -91,6 +91,23 @@ Zatrzymanie:
 .\scripts\stop.ps1
 ```
 
+### Windows — lokalne okno
+
+```powershell
+.\scripts\run-windows.ps1
+```
+
+Po zmianie kodu uruchom skrypt ponownie. Gradle przebuduje tylko to, co się
+zmieniło. Ustawienia, token ListenBrainz, kolejka i sesja Spotify zostają w
+`%USERPROFILE%\.local\share\nuta` i nie są czyszczone przy przebudowaniu ani
+przy `gradlew clean`.
+
+Wymaga Temurin JDK 25 (Eclipse Adoptium). Skrypt sam go wybiera, nawet gdy
+`java` w `PATH` wskazuje starsze Oracle JRE. Dźwięk wymaga `mpv` w `PATH`.
+Logowanie Spotify buduje helper
+WebView2 przy pierwszym uruchomieniu (potrzebny .NET SDK). Pierwsze pobranie
+zależności: `.\scripts\run-windows.ps1 -Online`.
+
 ### Android — na emulatorze lub telefonie
 
 Wdrożenie zbudowanego APK przez `adb` (instalacja z zachowaniem danych, więc

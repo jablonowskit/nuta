@@ -10,7 +10,9 @@
   literówka nie kosztowała pełnego cyklu CI (~7 min). Nie buduje artefaktów wydania ani
   `:androidApp` (brak lokalnego SDK) i nie zastępuje Dockera ani CI — jest wyłącznie
   szybkim filtrem przed pushem. Wymaga JDK 25+ (desktop celuje w `JVM_25`).
-- Aplikację uruchamiaj za pomocą `scripts/run.ps1`.
+- Aplikację Linux w Dockerze uruchamiaj za pomocą `scripts/run.ps1`.
+- Lokalne okno Windows (ustawienia zostają w `%USERPROFILE%\.local\share\nuta`,
+  przebudowanie ich nie kasuje): `scripts/run-windows.ps1`.
 - Host służy wyłącznie do edycji plików oraz sterowania Dockerem.
 - Nie instaluj na hoście zależności projektu ani narzędzi potrzebnych do kompilacji.
 - Jeżeli weryfikacja nie jest możliwa w istniejącym obrazie, popraw Dockerfile lub skrypty zamiast uruchamiać narzędzia lokalnie.

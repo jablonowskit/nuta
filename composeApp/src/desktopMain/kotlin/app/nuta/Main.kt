@@ -38,7 +38,14 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.plus
+import java.awt.Taskbar
 import java.time.Instant
+import javax.imageio.ImageIO
+
+private fun nutaWindowIcons(): List<java.awt.Image> =
+    listOf(16, 32, 48, 256).mapNotNull { size ->
+        Thread.currentThread().contextClassLoader.getResourceAsStream("icons/nuta-$size.png")?.use(ImageIO::read)
+    }
 
 fun main() {
     val scope = CoroutineScope(Dispatchers.Default + SupervisorJob())
@@ -103,6 +110,17 @@ fun main() {
             title = "Nuta — Linux GUI",
             state = rememberWindowState(width = 1280.dp, height = 760.dp),
         ) {
+            val windowIcons = remember { nutaWindowIcons() }
+            LaunchedEffect(windowIcons) {
+                if (windowIcons.isEmpty()) return@LaunchedEffect
+                window.setIconImages(windowIcons)
+                if (Taskbar.isTaskbarSupported()) {
+                    val taskbar = Taskbar.getTaskbar()
+                    if (taskbar.isSupported(Taskbar.Feature.ICON_IMAGE)) {
+                        runCatching { taskbar.setIconImage(windowIcons.last()) }
+                    }
+                }
+            }
             // Przy starcie próbujemy odtworzyć sesję utrwaloną w profilu WebView.
             var showSpotifyLogin by remember { mutableStateOf(restoredToken == null) }
             var activeContainer by remember { mutableStateOf(container) }
