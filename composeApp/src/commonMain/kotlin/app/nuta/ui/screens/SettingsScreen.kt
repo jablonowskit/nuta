@@ -40,6 +40,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.nuta.AppContainer
 import app.nuta.resources.*
+import app.nuta.ui.trackTextInputFocus
 import app.nuta.settings.AppTheme
 import app.nuta.settings.AudioSource
 import app.nuta.settings.BufferSize
@@ -177,7 +178,7 @@ internal fun SettingsScreen(container: AppContainer, authWarning: String? = null
                         onValueChange = { value -> container.playbackSettings.update { it.copy(listenBrainzUsername = value) } },
                         label = { Text("Nazwa użytkownika ListenBrainz") },
                         singleLine = true,
-                        modifier = Modifier.fillMaxWidth(),
+                        modifier = Modifier.fillMaxWidth().trackTextInputFocus(),
                     )
                     Spacer(Modifier.height(10.dp))
                     OutlinedTextField(
@@ -186,7 +187,7 @@ internal fun SettingsScreen(container: AppContainer, authWarning: String? = null
                         label = { Text("Token API ListenBrainz") },
                         singleLine = true,
                         visualTransformation = PasswordVisualTransformation(),
-                        modifier = Modifier.fillMaxWidth(),
+                        modifier = Modifier.fillMaxWidth().trackTextInputFocus(),
                     )
                     Spacer(Modifier.height(6.dp))
                     OutlinedButton(onClick = { openUrlInBrowser("https://listenbrainz.org/settings/") }) {

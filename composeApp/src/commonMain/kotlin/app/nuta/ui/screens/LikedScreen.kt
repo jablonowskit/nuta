@@ -28,6 +28,7 @@ import app.nuta.core.models.PlayerState
 import app.nuta.core.models.PlayerStatus
 import app.nuta.core.models.Track
 import app.nuta.resources.*
+import app.nuta.ui.trackTextInputFocus
 import app.nuta.ui.EmptyState
 import app.nuta.ui.ErrorState
 import app.nuta.ui.Heading
@@ -80,7 +81,7 @@ internal fun LikedScreen(
                 ErrorState(error)
                 Spacer(Modifier.height(10.dp))
                 Button(onClick = onRetry, modifier = Modifier.align(Alignment.CenterHorizontally)) {
-                    Text("Ponów")
+                    Text(stringResource(Res.string.retry))
                 }
             }
             tracks.isEmpty() -> EmptyState(stringResource(Res.string.liked_empty))
@@ -113,7 +114,7 @@ internal fun LikedScreen(
                     value = filter,
                     onValueChange = { filter = it },
                     label = { Text(stringResource(Res.string.filter_liked)) },
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = Modifier.fillMaxWidth().trackTextInputFocus(),
                     singleLine = true,
                 )
                 Spacer(Modifier.height(8.dp))

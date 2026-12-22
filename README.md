@@ -108,6 +108,9 @@ Logowanie Spotify buduje helper
 WebView2 przy pierwszym uruchomieniu (potrzebny .NET SDK). Pierwsze pobranie
 zależności: `.\scripts\run-windows.ps1 -Online`.
 
+Skróty w oknie (Windows i Linux): spacja — pauza/graj, ←/→ — przewijanie o 10 s,
+Ctrl+←/→ — poprzedni/następny utwór. W polu tekstowym nie działają.
+
 ### Android — na emulatorze lub telefonie
 
 Wdrożenie zbudowanego APK przez `adb` (instalacja z zachowaniem danych, więc

@@ -25,3 +25,24 @@ fun PlayerState.withMoved(from: Int, to: Int): PlayerState {
     }
     return copy(queue = newQueue, currentIndex = newCurrent)
 }
+
+/** Dopisuje [tracks] na koniec kolejki. */
+fun PlayerState.withAppended(tracks: List<Track>): PlayerState = copy(queue = queue + tracks)
+
+/**
+ * Usuwa utwór [trackId] spod [index], o ile nadal tam jest i nie jest bieżący — kolejka mogła się
+ * zmienić między odczytem a zapisem. Usunięcie bieżącego utworu wymaga zatrzymania playera.
+ */
+fun PlayerState.withRemovedOther(index: Int, trackId: String): PlayerState {
+    if (index == currentIndex || queue.getOrNull(index)?.id != trackId) return this
+    return copy(
+        queue = queue.toMutableList().apply { removeAt(index) },
+        currentIndex = if (index < currentIndex) currentIndex - 1 else currentIndex,
+    )
+}
+
+/** Tasuje utwory za bieżącym; zagrane i bieżący zostają na miejscu. */
+fun PlayerState.withShuffledUpcoming(): PlayerState {
+    if (currentIndex !in queue.indices) return this
+    return copy(queue = queue.take(currentIndex + 1) + queue.drop(currentIndex + 1).shuffled(), shuffleEnabled = true)
+}

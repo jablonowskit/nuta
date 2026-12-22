@@ -16,9 +16,6 @@ usuń stąd — historia jest w gicie. Rozmiar to zgrubna ocena: mały ≈ jeden
 - **Edycja playlist ListenBrainz** (średni) — usuwanie utworów, zmiana kolejności (API to
   obsługuje).
 
-### Wygoda
-- **Skróty klawiszowe na desktopie** (mały) — spacja, strzałki.
-
 ## Drobne rzeczy techniczne
 - **Desktop: wyszukiwanie Spotify** — REST `/v1/search` z tokenem web playera
   prawdopodobnie zawsze pada (komentarz w kodzie Androida); niezweryfikowane.

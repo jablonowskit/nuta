@@ -99,6 +99,8 @@ fun main() {
     )
     currentRepository = container.spotifyRepository
 
+    val shortcuts = PlayerShortcuts(audioPlayer, scope, logger)
+
     application {
         Window(
             onCloseRequest = {
@@ -109,6 +111,7 @@ fun main() {
             },
             title = "Nuta — Linux GUI",
             state = rememberWindowState(width = 1280.dp, height = 760.dp),
+            onPreviewKeyEvent = shortcuts::onKeyEvent,
         ) {
             val windowIcons = remember { nutaWindowIcons() }
             LaunchedEffect(windowIcons) {

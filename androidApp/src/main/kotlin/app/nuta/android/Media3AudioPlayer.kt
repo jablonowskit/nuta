@@ -14,9 +14,12 @@ import app.nuta.player.LongTrackPositions
 import app.nuta.core.models.PlayerState
 import app.nuta.core.models.PlayerStatus
 import app.nuta.core.models.Track
+import app.nuta.core.models.withAppended
 import app.nuta.core.models.withInsertedNext
 import app.nuta.core.models.withMoved
+import app.nuta.core.models.withRemovedOther
 import app.nuta.core.models.withResolvedDuration
+import app.nuta.core.models.withShuffledUpcoming
 import app.nuta.domain.AudioPlayer
 import app.nuta.settings.LoudnessNormalization
 import app.nuta.settings.PlaybackSettingsStore
@@ -35,6 +38,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -124,7 +128,7 @@ class Media3AudioPlayer(
             // poprzedniego (podwójne scrobble z ListenBrainz, 27.10.2026).
             if (stateFlow.value.status == PlayerStatus.LOADING || stateFlow.value.status == PlayerStatus.IDLE) return
             val position = newPosition.positionMs.coerceAtLeast(0)
-            stateFlow.value = stateFlow.value.copy(positionMs = position)
+            stateFlow.update { it.copy(positionMs = position) }
             savePlayingPosition(position)
         }
         override fun onPlayerError(error: PlaybackException) {
@@ -132,7 +136,7 @@ class Media3AudioPlayer(
             // stabilityJob (zaplanowane, gdy dźwięk na chwilę ruszył) mogło wskoczyć między
             // start błędu a ten odczyt i zresetować flagę tuż przed jej użyciem
             cancelStabilityJob()
-            stateFlow.value = stateFlow.value.copy(status = PlayerStatus.ERROR, errorMessage = error.errorCodeName)
+            stateFlow.update { it.copy(status = PlayerStatus.ERROR, errorMessage = error.errorCodeName) }
             if (!retryingAfterError && stateFlow.value.currentTrack != null) {
                 retryingAfterError = true
                 val failedGeneration = playbackGeneration
@@ -275,12 +279,12 @@ class Media3AudioPlayer(
             pendingResumePositionMs = 0
             startTicker()
         }
-        stateFlow.value = state.copy(
+        stateFlow.update { current -> current.copy(
             currentIndex = if (index in state.queue.indices) index else state.currentIndex,
             positionMs = if (player.mediaItemCount > 0) position else state.positionMs,
             status = status,
             errorMessage = null,
-        )
+        ) }
         if (player.mediaItemCount > 0) savePosition(position)
         logger.info(
             "Media3Player",
@@ -300,19 +304,19 @@ class Media3AudioPlayer(
         when {
             PlaybackQueueBridge.buffering.value -> {
                 cancelStabilityJob()
-                stateFlow.value = stateFlow.value.copy(status = PlayerStatus.LOADING)
+                stateFlow.update { it.copy(status = PlayerStatus.LOADING) }
             }
             player.isPlaying -> {
                 if (stabilityJob?.isActive != true) {
                     stabilityJob = scope.launch { delay(STABLE_PLAYBACK_MS); retryingAfterError = false; consecutiveFailures = 0 }
                 }
-                stateFlow.value = stateFlow.value.copy(status = PlayerStatus.PLAYING)
+                stateFlow.update { it.copy(status = PlayerStatus.PLAYING) }
             }
             // dowolny status "w trakcie" (w tym LOADING po seeku podczas pauzy) wraca do PAUSED — nie tylko z PLAYING,
             // inaczej pauza + seek zostawiały UI zablokowane na LOADING (brak pasującej gałęzi)
             player.playbackState == Player.STATE_READY && stateFlow.value.status !in TERMINAL_STATUSES -> {
                 cancelStabilityJob()
-                stateFlow.value = stateFlow.value.copy(status = PlayerStatus.PAUSED)
+                stateFlow.update { it.copy(status = PlayerStatus.PAUSED) }
             }
         }
     }
@@ -330,14 +334,14 @@ class Media3AudioPlayer(
     }
     override suspend fun insertNext(tracks: List<Track>) {
         if (tracks.isEmpty()) return
-        stateFlow.value = stateFlow.value.withInsertedNext(tracks)
+        stateFlow.update { it.withInsertedNext(tracks) }
         saveQueue()
     }
     override suspend fun moveInQueue(from: Int, to: Int) {
-        stateFlow.value = stateFlow.value.withMoved(from, to)
+        stateFlow.update { it.withMoved(from, to) }
         saveQueue()
     }
-    override suspend fun appendToQueue(tracks: List<Track>) { if (tracks.isNotEmpty()) { stateFlow.value = stateFlow.value.copy(queue = stateFlow.value.queue + tracks); saveQueue() } }
+    override suspend fun appendToQueue(tracks: List<Track>) { if (tracks.isNotEmpty()) { stateFlow.update { it.withAppended(tracks) }; saveQueue() } }
 
     override suspend fun removeFromQueue(index: Int) {
         val state = stateFlow.value
@@ -347,7 +351,7 @@ class Media3AudioPlayer(
         when {
             index < state.currentIndex -> {
                 // utwór przed aktualnym: samo przesunięcie indeksu, bez dotykania playera
-                stateFlow.value = state.copy(queue = newQueue, currentIndex = state.currentIndex - 1)
+                stateFlow.update { it.withRemovedOther(index, state.queue[index].id) }
                 saveQueue()
             }
             index == state.currentIndex -> {
@@ -362,7 +366,7 @@ class Media3AudioPlayer(
             }
             else -> {
                 // utwór po aktualnym: nie wpływa na to, co gra teraz
-                stateFlow.value = state.copy(queue = newQueue)
+                stateFlow.update { it.withRemovedOther(index, state.queue[index].id) }
                 saveQueue()
             }
         }
@@ -380,7 +384,7 @@ class Media3AudioPlayer(
     override suspend fun shuffleUpcoming() {
         val state = stateFlow.value
         if (state.currentIndex !in state.queue.indices) return
-        stateFlow.value = state.copy(queue = state.queue.take(state.currentIndex + 1) + state.queue.drop(state.currentIndex + 1).shuffled(), shuffleEnabled = true)
+        stateFlow.update { it.withShuffledUpcoming() }
         saveQueue()
         logger.info("Media3Player", "queue_shuffled", "Przetasowano pozostałe utwory kolejki")
     }
@@ -588,13 +592,13 @@ class Media3AudioPlayer(
             loudnessScanJob?.cancel()
             seekWhileLoadingMs = null
             awaitingStream = true
-            stateFlow.value = stateFlow.value.copy(
+            stateFlow.update { it.copy(
                 status = PlayerStatus.LOADING,
                 positionMs = resumeFromMs ?: 0,
                 errorMessage = null,
                 streamBitrate = null,
                 streamCodec = null,
-            )
+            ) }
             // Chip Samsunga czyta MediaItem z sesji, a resolve YouTube trwa sekundy — bez tej
             // podmiany w pasku zostaje poprzedni utwór (ZZ Top przy Limahlu, 2026-10-03).
             withContext(Dispatchers.Main) {
@@ -606,10 +610,10 @@ class Media3AudioPlayer(
             val url = resolution.stream.url.use { it }
             currentStreamUrl = url
             currentStreamContentLength = resolution.stream.contentLength ?: 0L
-            stateFlow.value = stateFlow.value.copy(
+            stateFlow.update { it.copy(
                 streamBitrate = resolution.stream.bitrate,
                 streamCodec = resolution.stream.codec,
-            ).withResolvedDuration(track.id, resolution.match.candidate.durationMs)
+            ).withResolvedDuration(track.id, resolution.match.candidate.durationMs) }
             withContext(Dispatchers.Main) {
                 if (!isCurrentLoad(generation, track.id)) return@withContext
                 val item = MediaItem.Builder()
@@ -646,7 +650,7 @@ class Media3AudioPlayer(
         } catch (error: Throwable) {
             if (!isCurrentLoad(generation, track.id)) return
             awaitingStream = false
-            stateFlow.value = stateFlow.value.copy(status = PlayerStatus.ERROR, errorMessage = error.message)
+            stateFlow.update { it.copy(status = PlayerStatus.ERROR, errorMessage = error.message) }
             logger.error("Media3Player", "resolution_failed", "Nie udało się przygotować strumienia YouTube", throwable = error)
             skipFailedTrack("resolution_failed")
         }
@@ -706,7 +710,7 @@ class Media3AudioPlayer(
         // w trakcie ładowania player trzyma jeszcze poprzedni utwór — jego pozycja byłaby bzdurą
         if (stateFlow.value.status == PlayerStatus.LOADING || stateFlow.value.status == PlayerStatus.IDLE) return@withContext
         val position = player.currentPosition.coerceAtLeast(0)
-        stateFlow.value = stateFlow.value.copy(positionMs = position)
+        stateFlow.update { it.copy(positionMs = position) }
         savePlayingPosition(position)
     }
     override suspend fun stop() {
@@ -714,7 +718,7 @@ class Media3AudioPlayer(
         stopTicker()
         withContext(Dispatchers.Main) { player.stop() }
         savePosition(0)
-        stateFlow.value = stateFlow.value.copy(status = PlayerStatus.IDLE, positionMs = 0)
+        stateFlow.update { it.copy(status = PlayerStatus.IDLE, positionMs = 0) }
     }
     override suspend fun seekTo(positionMs: Long) {
         // durationMs bywa 0, gdy katalog źródła nie podał długości utworu (np. wynik
@@ -723,7 +727,7 @@ class Media3AudioPlayer(
         val duration = stateFlow.value.durationMs
         val target = if (duration > 0) positionMs.coerceIn(0, duration) else positionMs.coerceAtLeast(0)
         withContext(Dispatchers.Main) {
-            stateFlow.value = stateFlow.value.copy(positionMs = target)
+            stateFlow.update { it.copy(positionMs = target) }
             when {
                 awaitingStream -> seekWhileLoadingMs = target
                 // Nic nie jest załadowane (np. po restarcie aplikacji) — pozycja czeka na play().
@@ -736,13 +740,13 @@ class Media3AudioPlayer(
     override suspend fun next() { pauseRequested = false; move(stateFlow.value.currentIndex + 1) }
     override suspend fun previous() { pauseRequested = false; move(stateFlow.value.currentIndex - 1) }
     override suspend fun playAt(index: Int) { pauseRequested = false; move(index) }
-    override suspend fun simulateError() { stateFlow.value = stateFlow.value.copy(status = PlayerStatus.ERROR, errorMessage = "Symulowany błąd") }
+    override suspend fun simulateError() { stateFlow.update { it.copy(status = PlayerStatus.ERROR, errorMessage = "Symulowany błąd") } }
 
     private suspend fun move(index: Int) {
         if (index !in stateFlow.value.queue.indices) return
         cancelLoad()
         pendingResumePositionMs = 0
-        stateFlow.value = stateFlow.value.copy(currentIndex = index, status = PlayerStatus.IDLE, positionMs = 0, errorMessage = null, streamBitrate = null, streamCodec = null)
+        stateFlow.update { it.copy(currentIndex = index, status = PlayerStatus.IDLE, positionMs = 0, errorMessage = null, streamBitrate = null, streamCodec = null) }
         saveQueue()
         savePosition(0)
         // pause zamiast stop: stop przełącza sesję w IDLE i zwija powiadomienie/lock screen na czas rozwiązywania streamu
@@ -784,7 +788,7 @@ class Media3AudioPlayer(
         val next = stateFlow.value.currentIndex + 1
         if (next in stateFlow.value.queue.indices) move(next) else {
             savePosition(stateFlow.value.positionMs)
-            stateFlow.value = stateFlow.value.copy(status = PlayerStatus.ENDED)
+            stateFlow.update { it.copy(status = PlayerStatus.ENDED) }
         }
     }
     /** Kończy ticker i unieważnia go, żeby korutyna w locie nie dokonała już zapisu. */
@@ -814,7 +818,7 @@ class Media3AudioPlayer(
                 val position = withContext(Dispatchers.Main) { player.currentPosition }
                 // Zapis tylko jeśli w trakcie oczekiwania nie wystartował nowszy ticker.
                 if (generation != tickerGeneration) return@launch
-                stateFlow.value = stateFlow.value.copy(positionMs = position.coerceAtLeast(0))
+                stateFlow.update { it.copy(positionMs = position.coerceAtLeast(0)) }
                 val now = System.currentTimeMillis()
                 if (now - lastPositionSaveMs > 5_000) { lastPositionSaveMs = now; savePlayingPosition(position) }
             }

@@ -57,4 +57,27 @@ class QueueEditsTest {
         assertEquals(abcd, abcd.withMoved(from = 1, to = 9))
         assertEquals(abcd, abcd.withMoved(from = 2, to = 2))
     }
+
+    @Test
+    fun removingOtherTrackKeepsCurrentOne() {
+        val before = abcd.withRemovedOther(0, "a")
+        assertEquals("bcd", ids(before))
+        assertEquals("b", before.currentTrack?.id)
+        val after = abcd.withRemovedOther(3, "d")
+        assertEquals("abc", ids(after))
+        assertEquals("b", after.currentTrack?.id)
+    }
+
+    @Test
+    fun removingCurrentOrAlreadyMovedTrackIsNoOp() {
+        assertEquals(abcd, abcd.withRemovedOther(1, "b"))
+        assertEquals(abcd, abcd.withRemovedOther(3, "c"))
+    }
+
+    @Test
+    fun shuffleKeepsPlayedAndCurrentTracks() {
+        val result = abcd.withShuffledUpcoming()
+        assertEquals("ab", ids(result).take(2))
+        assertEquals(setOf("a", "b", "c", "d"), result.queue.map { it.id }.toSet())
+    }
 }

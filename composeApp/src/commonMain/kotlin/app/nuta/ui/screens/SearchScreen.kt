@@ -32,6 +32,7 @@ import app.nuta.core.models.Playlist
 import app.nuta.core.models.SearchResult
 import app.nuta.core.models.Track
 import app.nuta.resources.*
+import app.nuta.ui.trackTextInputFocus
 import app.nuta.search.filterSearchTracks
 import app.nuta.search.matchesLoosely
 import app.nuta.search.searchQueryGroups
@@ -203,7 +204,7 @@ internal fun SearchScreen(
             value = state.query,
             onValueChange = { onStateChange(state.copy(query = it)) },
             label = { Text(stringResource(Res.string.search_placeholder)) },
-            modifier = Modifier.fillMaxWidth(),
+            modifier = Modifier.fillMaxWidth().trackTextInputFocus(),
             singleLine = true,
         )
         BoxWithConstraints(Modifier.fillMaxWidth()) {

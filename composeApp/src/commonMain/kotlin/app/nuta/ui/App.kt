@@ -559,7 +559,7 @@ private fun NutaAppContent(container: AppContainer) {
                                         savedPlaylistsLoaded = false
                                         loadRetryGeneration++
                                     }
-                                }) { Text("Ponów") }
+                                }) { Text(stringResource(Res.string.retry)) }
                             }
                             selectedPlaylist != null -> PlaylistDetails(
                                 selectedPlaylist!!,
@@ -709,14 +709,14 @@ private fun CreatePlaylistDialog(
                     onValueChange = { name = it },
                     label = { Text(stringResource(Res.string.playlist_name_label)) },
                     singleLine = true,
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = Modifier.fillMaxWidth().trackTextInputFocus(),
                 )
                 Spacer(Modifier.height(10.dp))
                 OutlinedTextField(
                     value = description,
                     onValueChange = { description = it },
                     label = { Text(stringResource(Res.string.playlist_description_label)) },
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = Modifier.fillMaxWidth().trackTextInputFocus(),
                 )
                 if (error != null) {
                     Spacer(Modifier.height(10.dp))

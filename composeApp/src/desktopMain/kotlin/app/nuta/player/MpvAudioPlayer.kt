@@ -6,9 +6,12 @@ import app.nuta.settings.YouTubePlaybackSettings
 import app.nuta.core.models.PlayerState
 import app.nuta.core.models.PlayerStatus
 import app.nuta.core.models.Track
+import app.nuta.core.models.withAppended
 import app.nuta.core.models.withInsertedNext
 import app.nuta.core.models.withMoved
+import app.nuta.core.models.withRemovedOther
 import app.nuta.core.models.withResolvedDuration
+import app.nuta.core.models.withShuffledUpcoming
 import app.nuta.domain.AudioPlayer
 import app.nuta.settings.LoudnessNormalization
 import app.nuta.settings.PlaybackSettingsStore
@@ -17,6 +20,7 @@ import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.serialization.json.JsonArray
@@ -91,18 +95,18 @@ class MpvAudioPlayer(
 
     override suspend fun insertNext(tracks: List<Track>) {
         if (tracks.isEmpty()) return
-        _state.value = _state.value.withInsertedNext(tracks)
+        _state.update { it.withInsertedNext(tracks) }
         persistQueue()
     }
 
     override suspend fun moveInQueue(from: Int, to: Int) {
-        _state.value = _state.value.withMoved(from, to)
+        _state.update { it.withMoved(from, to) }
         persistQueue()
     }
 
     override suspend fun appendToQueue(tracks: List<Track>) {
         if (tracks.isEmpty()) return
-        _state.value = _state.value.copy(queue = _state.value.queue + tracks)
+        _state.update { it.withAppended(tracks) }
         persistQueue()
         logger.info("MpvPlayer", "queue_appended", "Dopisano utwory do kolejki", fields = mapOf("count" to tracks.size.toString(), "queueSize" to _state.value.queue.size.toString()))
     }
@@ -110,7 +114,7 @@ class MpvAudioPlayer(
     override suspend fun shuffleUpcoming() {
         val state = _state.value
         if (state.currentIndex !in state.queue.indices) return
-        _state.value = state.copy(queue = state.queue.take(state.currentIndex + 1) + state.queue.drop(state.currentIndex + 1).shuffled(), shuffleEnabled = true)
+        _state.update { it.withShuffledUpcoming() }
         persistQueue()
         logger.info("MpvAudioPlayer", "queue_shuffled", "Przetasowano pozostałe utwory kolejki")
     }
@@ -122,16 +126,16 @@ class MpvAudioPlayer(
         if (newQueue.isEmpty()) { clearQueueLocked(); return@withLock }
         when {
             index < state.currentIndex -> {
-                _state.value = state.copy(queue = newQueue, currentIndex = state.currentIndex - 1)
+                _state.update { it.withRemovedOther(index, state.queue[index].id) }
             }
             index == state.currentIndex -> {
                 val wasPlaying = state.status == PlayerStatus.PLAYING || state.status == PlayerStatus.LOADING
                 stopPlaybackLocked()
-                _state.value = _state.value.copy(queue = newQueue, currentIndex = index.coerceAtMost(newQueue.lastIndex), positionMs = 0, status = PlayerStatus.IDLE, errorMessage = null)
+                _state.update { it.copy(queue = newQueue, currentIndex = index.coerceAtMost(newQueue.lastIndex), positionMs = 0, status = PlayerStatus.IDLE, errorMessage = null) }
                 if (wasPlaying) loadCurrentLocked()
             }
             else -> {
-                _state.value = state.copy(queue = newQueue)
+                _state.update { it.withRemovedOther(index, state.queue[index].id) }
             }
         }
         persistQueue()
@@ -147,7 +151,7 @@ class MpvAudioPlayer(
                 // zmienić utwór albo zatrzymać odtwarzanie.
                 if (_state.value.status != PlayerStatus.PAUSED) return@withLock
                 sendCommand("set_property", "pause", false)
-                _state.value = _state.value.copy(status = PlayerStatus.PLAYING)
+                _state.update { it.copy(status = PlayerStatus.PLAYING) }
                 startTicker()
             }
             return
@@ -159,12 +163,12 @@ class MpvAudioPlayer(
         if (_state.value.status != PlayerStatus.PLAYING) return@withLock
         sendCommand("set_property", "pause", true)
         ticker?.cancel()
-        _state.value = _state.value.copy(status = PlayerStatus.PAUSED)
+        _state.update { it.copy(status = PlayerStatus.PAUSED) }
     }
 
     override suspend fun stop(): Unit = loadMutex.withLock {
         stopPlaybackLocked()
-        _state.value = _state.value.copy(status = PlayerStatus.IDLE, positionMs = 0, errorMessage = null)
+        _state.update { it.copy(status = PlayerStatus.IDLE, positionMs = 0, errorMessage = null) }
         logger.info("MpvPlayer", "playback_stopped", "Zatrzymano odtwarzanie audio")
     }
 
@@ -175,7 +179,7 @@ class MpvAudioPlayer(
         val resumeMs = (pendingResumeMs ?: longTrackPositions.positionFor(current))
             ?.takeIf { current.durationMs <= 0 || it < current.durationMs - 5_000 } // przy samym końcu: od początku
         pendingResumeMs = null
-        _state.value = _state.value.copy(status = PlayerStatus.LOADING, positionMs = resumeMs ?: 0, errorMessage = null)
+        _state.update { it.copy(status = PlayerStatus.LOADING, positionMs = resumeMs ?: 0, errorMessage = null) }
         logger.info("MpvPlayer", "track_resolving", "Rozpoczęto przygotowanie źródła audio")
         try {
             val resolution = youtube.resolve(current)
@@ -190,8 +194,8 @@ class MpvAudioPlayer(
             sendCommand(*loadCommand)
             sendCommand("set_property", "af", audioFilter(settingsStore.settings.value))
             sendCommand("set_property", "pause", false)
-            _state.value = _state.value.copy(status = PlayerStatus.PLAYING)
-                .withResolvedDuration(current.id, resolution.match.candidate.durationMs)
+            _state.update { it.copy(status = PlayerStatus.PLAYING)
+                .withResolvedDuration(current.id, resolution.match.candidate.durationMs) }
             logger.info("MpvPlayer", "playback_started", "Rozpoczęto odtwarzanie audio", fields = mapOf("codec" to resolution.stream.codec, "container" to resolution.stream.container))
             startTicker()
         } catch (error: Throwable) {
@@ -201,7 +205,7 @@ class MpvAudioPlayer(
             shutdownLocked()
             // ponowne play() ma zacząć tam, gdzie miało to
             pendingResumeMs = _state.value.positionMs.takeIf { it > 0 }
-            _state.value = _state.value.copy(status = PlayerStatus.ERROR, errorMessage = error.message)
+            _state.update { it.copy(status = PlayerStatus.ERROR, errorMessage = error.message) }
             logger.error("MpvPlayer", "playback_failed", "Nie udało się uruchomić odtwarzania", throwable = error)
         }
     }
@@ -234,7 +238,7 @@ class MpvAudioPlayer(
             // mpv nic nie odtwarza (albo jeszcze nie działa) — komenda skończyłaby się wyjątkiem
             pendingResumeMs = bounded
         }
-        _state.value = _state.value.copy(positionMs = bounded)
+        _state.update { it.copy(positionMs = bounded) }
         persistQueue()
         _state.value.currentTrack?.let { longTrackPositions.remember(it, bounded, duration) }
     }
@@ -242,12 +246,12 @@ class MpvAudioPlayer(
     override suspend fun next() = moveTo(_state.value.currentIndex + 1)
     override suspend fun previous() = moveTo(_state.value.currentIndex - 1)
     override suspend fun playAt(index: Int) = moveTo(index)
-    override suspend fun simulateError() { ticker?.cancel(); _state.value = _state.value.copy(status = PlayerStatus.ERROR, errorMessage = "Symulowany błąd playera") }
+    override suspend fun simulateError() { ticker?.cancel(); _state.update { it.copy(status = PlayerStatus.ERROR, errorMessage = "Symulowany błąd playera") } }
 
     private suspend fun moveTo(index: Int): Unit = loadMutex.withLock {
         if (index !in _state.value.queue.indices) return@withLock
         stopPlaybackLocked()
-        _state.value = _state.value.copy(currentIndex = index, status = PlayerStatus.IDLE, positionMs = 0, errorMessage = null)
+        _state.update { it.copy(currentIndex = index, status = PlayerStatus.IDLE, positionMs = 0, errorMessage = null) }
         persistQueue()
         loadCurrentLocked()
     }
@@ -330,7 +334,7 @@ class MpvAudioPlayer(
                     // Androidzie dał błędny wpis w ListenBrainz (patrz Media3AudioPlayer.startTicker).
                     if (generation != playbackGeneration) return@launch
                     if (position != null) {
-                        _state.value = _state.value.copy(positionMs = position.coerceAtLeast(0))
+                        _state.update { it.copy(positionMs = position.coerceAtLeast(0)) }
                         val now = System.currentTimeMillis()
                         if (now - lastPositionSaveMs > 5_000) {
                             lastPositionSaveMs = now
@@ -348,7 +352,7 @@ class MpvAudioPlayer(
                                 if (generation != playbackGeneration) return@withLock
                                 if (_state.value.status != PlayerStatus.PLAYING) return@withLock
                                 runCatching { sendCommand("set_property", "pause", true) }
-                                _state.value = _state.value.copy(status = PlayerStatus.PAUSED)
+                                _state.update { it.copy(status = PlayerStatus.PAUSED) }
                             }
                         }
                         break
@@ -362,12 +366,12 @@ class MpvAudioPlayer(
                                 _state.value.currentTrack?.let(longTrackPositions::forget)
                                 val nextIndex = _state.value.currentIndex + 1
                                 if (nextIndex in _state.value.queue.indices) {
-                                    _state.value = _state.value.copy(
+                                    _state.update { it.copy(
                                         currentIndex = nextIndex,
                                         status = PlayerStatus.IDLE,
                                         positionMs = 0,
                                         errorMessage = null,
-                                    )
+                                    ) }
                                     logger.info(
                                         "MpvPlayer",
                                         "queue_auto_advance",
@@ -379,19 +383,19 @@ class MpvAudioPlayer(
                                     )
                                     loadCurrentLocked()
                                 } else {
-                                    _state.value = _state.value.copy(status = PlayerStatus.ENDED)
+                                    _state.update { it.copy(status = PlayerStatus.ENDED) }
                                     logger.info("MpvPlayer", "playback_ended", "MPV zakończył ostatni utwór kolejki")
                                 }
                             }
                         }
                         break
                     }
-                    if (paused == true) _state.value = _state.value.copy(status = PlayerStatus.PAUSED)
+                    if (paused == true) _state.update { it.copy(status = PlayerStatus.PAUSED) }
                 } catch (error: Throwable) {
                     // ticker.cancel() z pause()/stop w trakcie zapytania IPC to nie błąd mpv — bez tego
                     // ERROR nadpisywał PAUSED i play() ładował utwór od 0. Timeout (żywa korutyna) już tak.
                     if (error is CancellationException && !currentCoroutineContext().isActive) throw error
-                    _state.value = _state.value.copy(status = PlayerStatus.ERROR, errorMessage = error.message)
+                    _state.update { it.copy(status = PlayerStatus.ERROR, errorMessage = error.message) }
                     logger.error("MpvPlayer", "playback_monitor_failed", "Utracono kontakt z procesem mpv", throwable = error)
                     break
                 }
