@@ -10,6 +10,8 @@ import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import android.os.Bundle
+import androidx.media3.common.AudioAttributes
+import androidx.media3.common.C
 import androidx.media3.common.ForwardingPlayer
 import androidx.media3.common.MediaItem
 import androidx.media3.common.MediaMetadata
@@ -80,6 +82,15 @@ class PlaybackService : MediaSessionService() {
             // Bluetooth/odłączeniu słuchawek (ACTION_AUDIO_BECOMING_NOISY) zamiast pauzować —
             // ExoPlayer sam nasłuchuje tego broadcastu, gdy ta flaga jest włączona.
             .setHandleAudioBecomingNoisy(true)
+            // handleAudioFocus = true: pauza na czas rozmowy i gdy zaczyna grać inna aplikacja,
+            // ściszenie pod komunikaty nawigacji. Bez tego Nuta grała równolegle ze wszystkim.
+            .setAudioAttributes(
+                AudioAttributes.Builder()
+                    .setUsage(C.USAGE_MEDIA)
+                    .setContentType(C.AUDIO_CONTENT_TYPE_MUSIC)
+                    .build(),
+                true,
+            )
             .build()
         player.addListener(object : Player.Listener {
             override fun onPlaybackStateChanged(playbackState: Int) {

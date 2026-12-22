@@ -24,6 +24,7 @@ class ListenBrainzScrobblerTest {
     private var clockMs = 1_000_000_000L
     private val listens = mutableListOf<String>()
     private var failListens = 0
+    private var playingNowDelayMs = 0L
 
     private fun scrobbler() = ListenBrainzScrobbler(
         settingsStore = InMemoryPlaybackSettingsStore(
@@ -32,6 +33,7 @@ class ListenBrainzScrobblerTest {
         logger = MemoryLogger(now = { "test" }),
         nowMs = { clockMs },
         submitRequest = { _, _, body ->
+            if ("\"listen_type\":\"playing_now\"" in body) delay(playingNowDelayMs)
             if ("\"listen_type\":\"single\"" in body) {
                 if (failListens > 0) { failListens--; error("HTTP 502") }
                 synchronized(listens) { listens += body }
@@ -109,5 +111,14 @@ class ListenBrainzScrobblerTest {
         play(track, 0, 52_000)
         delay(200)
         assertEquals(2, listens.size)
+    }
+
+    @Test
+    fun slowPlayingNowDoesNotStopCountingPlayedTime() = runBlocking {
+        playingNowDelayMs = 60_000
+        scrobbler()
+        play(Track("id", "Title", listOf("Artist"), "", 100_000), 0, 60_000)
+        delay(200)
+        assertEquals(1, listens.size)
     }
 }

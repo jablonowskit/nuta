@@ -94,6 +94,11 @@ class Media3AudioPlayer(
      * Zeruje ją tylko świadoma akcja użytkownika (play/next/previous/playAt), nie auto-przejście.
      */
     @Volatile private var pauseRequested = false
+    /**
+     * Trwa rozwiązywanie strumienia: player trzyma jeszcze poprzedni utwór, więc przewijanie zmienia
+     * tylko [PlayerState.positionMs], a [loadTrack] przekaże tę pozycję razem z nowym strumieniem.
+     */
+    @Volatile private var awaitingStream = false
     private val playerListener = object : Player.Listener {
         override fun onPlaybackStateChanged(playbackState: Int) {
             when (playbackState) {
@@ -128,8 +133,11 @@ class Media3AudioPlayer(
             stateFlow.value = stateFlow.value.copy(status = PlayerStatus.ERROR, errorMessage = error.errorCodeName)
             if (!retryingAfterError && stateFlow.value.currentTrack != null) {
                 retryingAfterError = true
+                val failedGeneration = playbackGeneration
                 scope.launch {
                     delay(250)
+                    // w tym czasie użytkownik mógł włączyć inny utwór — nie przerywamy mu startu
+                    if (failedGeneration != playbackGeneration) return@launch
                     withContext(Dispatchers.Main) {
                         // bez tego retry po chwilowym błędzie sieci zaczynał utwór od 0:00
                         pendingResumePositionMs = player.currentPosition.takeIf { it > 0 } ?: stateFlow.value.positionMs
@@ -573,6 +581,7 @@ class Media3AudioPlayer(
             pendingResumePositionMs = 0
             if (!isCurrentLoad(generation, track.id)) return
             loudnessScanJob?.cancel()
+            awaitingStream = true
             stateFlow.value = stateFlow.value.copy(
                 status = PlayerStatus.LOADING,
                 positionMs = resumeFromMs ?: 0,
@@ -605,7 +614,10 @@ class Media3AudioPlayer(
                 // Pozycja w setMediaItem, nie seekTo po prepare: MediaController odrzuca seekTo bez
                 // słowa, dopóki sesja nie potwierdzi COMMAND_SEEK_IN_CURRENT_MEDIA_ITEM dla nowego
                 // itemu — wznowienie po restarcie zaczynało od 0:00 (27.10.2026).
-                if (resumeFromMs != null) player.setMediaItem(item, resumeFromMs) else player.setMediaItem(item)
+                // Ze stanu, nie z resumeFromMs: użytkownik mógł przewinąć w trakcie ładowania.
+                val startMs = stateFlow.value.positionMs
+                awaitingStream = false
+                if (startMs > 0) player.setMediaItem(item, startMs) else player.setMediaItem(item)
                 player.prepare()
                 if (!pauseRequested) player.play()
             }
@@ -628,6 +640,7 @@ class Media3AudioPlayer(
             // Zmiana kolejki/utworu świadomie anuluje resolve; to nie jest błąd odtwarzania.
         } catch (error: Throwable) {
             if (!isCurrentLoad(generation, track.id)) return
+            awaitingStream = false
             stateFlow.value = stateFlow.value.copy(status = PlayerStatus.ERROR, errorMessage = error.message)
             logger.error("Media3Player", "resolution_failed", "Nie udało się przygotować strumienia YouTube", throwable = error)
             skipFailedTrack("resolution_failed")
@@ -676,6 +689,7 @@ class Media3AudioPlayer(
             playbackGeneration++
             loadJob?.cancel()
             loadJob = null
+            awaitingStream = false
             loudnessScanJob?.cancel()
             currentStreamUrl = null
         }
@@ -703,8 +717,15 @@ class Media3AudioPlayer(
         // 0..0 zawsze wracałoby na początek, mimo że sam strumień faktycznie da się przewijać.
         val duration = stateFlow.value.durationMs
         val target = if (duration > 0) positionMs.coerceIn(0, duration) else positionMs.coerceAtLeast(0)
-        withContext(Dispatchers.Main) { player.seekTo(target) }
-        stateFlow.value = stateFlow.value.copy(positionMs = target)
+        withContext(Dispatchers.Main) {
+            stateFlow.value = stateFlow.value.copy(positionMs = target)
+            when {
+                awaitingStream -> Unit
+                // Nic nie jest załadowane (np. po restarcie aplikacji) — pozycja czeka na play().
+                player.playbackState == Player.STATE_IDLE -> pendingResumePositionMs = target
+                else -> player.seekTo(target)
+            }
+        }
         savePlayingPosition(target)
     }
     override suspend fun next() { pauseRequested = false; move(stateFlow.value.currentIndex + 1) }

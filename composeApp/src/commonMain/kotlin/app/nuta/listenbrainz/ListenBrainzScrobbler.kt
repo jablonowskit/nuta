@@ -120,7 +120,8 @@ class ListenBrainzScrobbler(
                     }
                     if (key != scrobbledKey && key != nowPlayingKey && state.status == PlayerStatus.PLAYING) {
                         nowPlayingKey = key
-                        submitPlayingNow(track)
+                        // osobno: czekanie na odpowiedź wstrzymywało liczenie przegranego czasu
+                        launch { submitPlayingNow(track) }
                     }
                     if (key != scrobbledKey && key != pendingScrobbleKey && key != failedScrobbleKey && ListenThreshold.isReached(playedMs, state.durationMs)) {
                         pendingScrobbleKey = key

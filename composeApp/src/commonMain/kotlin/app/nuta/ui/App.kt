@@ -224,8 +224,22 @@ private fun NutaAppContent(container: AppContainer) {
                 lastDestination = destination
             }
         }
-        PlatformBackHandler(enabled = selectedPlaylist != null || destinationHistory.isNotEmpty() || destination != Destination.HOME) {
-            if (selectedPlaylist != null) {
+        var loading by remember { mutableStateOf(false) }
+        var loadError by remember { mutableStateOf<String?>(null) }
+        // Otwieranie playlisty/wykonawcy w toku — anulowane przy zmianie zakładki i kolejnym otwarciu,
+        // inaczej wolna odpowiedź podmieniała zakładkę, na którą użytkownik zdążył już przejść.
+        var openJob by remember { mutableStateOf<Job?>(null) }
+        // „Ponów” po nieudanym otwarciu playlisty/wykonawcy ma powtórzyć TO otwarcie — wcześniej
+        // przeładowywało listy na Start, a użytkownik lądował z powrotem na zakładce bez playlisty.
+        var retryOpen by remember { mutableStateOf<(() -> Unit)?>(null) }
+        PlatformBackHandler(enabled = loading || retryOpen != null || selectedPlaylist != null || destinationHistory.isNotEmpty() || destination != Destination.HOME) {
+            if (loading || retryOpen != null) {
+                // „wstecz” w trakcie otwierania (albo na błędzie otwarcia) rezygnuje z otwarcia
+                openJob?.cancel()
+                retryOpen = null
+                loading = false
+                loadError = null
+            } else if (selectedPlaylist != null) {
                 selectedPlaylist = null
             } else {
                 navigatingBack = true
@@ -235,8 +249,10 @@ private fun NutaAppContent(container: AppContainer) {
         var playlists by remember { mutableStateOf<List<Playlist>>(emptyList()) }
         var savedPlaylists by remember { mutableStateOf<List<Playlist>>(emptyList()) }
         var savedPlaylistsLoaded by remember { mutableStateOf(false) }
-        var loading by remember { mutableStateOf(true) }
-        var loadError by remember { mutableStateOf<String?>(null) }
+        // Osobno od loading/loadError (otwieranie playlisty): dotyczy tylko ekranu Start i nie może
+        // zasłaniać innych zakładek, np. Ustawień tuż po zmianie źródła danych.
+        var homeLoading by remember { mutableStateOf(true) }
+        var homeError by remember { mutableStateOf<String?>(null) }
         var loadRetryGeneration by remember { mutableStateOf(0) }
         var searchState by remember { mutableStateOf(SearchViewState()) }
         var likedTracks by remember { mutableStateOf<List<Track>>(emptyList()) }
@@ -298,12 +314,6 @@ private fun NutaAppContent(container: AppContainer) {
             listenBrainzAuthWarning = if (valid == false) listenBrainzTokenInvalidLabel else null
         }
 
-        // Otwieranie playlisty/wykonawcy w toku — anulowane przy zmianie zakładki i kolejnym otwarciu,
-        // inaczej wolna odpowiedź podmieniała zakładkę, na którą użytkownik zdążył już przejść.
-        var openJob by remember { mutableStateOf<Job?>(null) }
-        // „Ponów” po nieudanym otwarciu playlisty/wykonawcy ma powtórzyć TO otwarcie — wcześniej
-        // przeładowywało listy na Start, a użytkownik lądował z powrotem na zakładce bez playlisty.
-        var retryOpen by remember { mutableStateOf<(() -> Unit)?>(null) }
         val screenStates = rememberSaveableStateHolder()
         fun navigate(target: Destination) {
             openJob?.cancel()
@@ -393,17 +403,18 @@ private fun NutaAppContent(container: AppContainer) {
         LaunchedEffect(playbackSettings.dataSource) {
             savedPlaylistsLoaded = false
             savedPlaylists = emptyList()
+            // Start pokazywał playlisty poprzedniego źródła, a przy błędzie pobierania zostawały na stałe.
+            playlists = emptyList()
             // Otwarta playlista mogła pochodzić z poprzedniego źródła — jej id nic nie znaczy
             // dla nowo aktywnego backendu (np. odświeżenie wysłałoby ID Spotify do ListenBrainz).
             selectedPlaylist = null
         }
 
         LaunchedEffect(container.spotifyRepository, playbackSettings.dataSource, loadRetryGeneration) {
-            // Odświeżenie (powrót sieci) przy już pokazanej liście nie może zasłaniać spinnerem ani
-            // błędem zakładki, na której akurat jest użytkownik (Kolejka, Statystyki, Ustawienia…).
+            // Odświeżenie (powrót sieci) przy już pokazanej liście idzie po cichu, bez spinnera i błędu.
             val refreshing = playlists.isNotEmpty()
-            loadError = null
-            loading = !refreshing
+            homeError = null
+            homeLoading = !refreshing
             container.logger.info("Application", "app_started", "Uruchomiono Nuta")
             runCatching { container.spotifyRepository.getPlaylists() }
                 .onSuccess { playlists = it }
@@ -415,13 +426,14 @@ private fun NutaAppContent(container: AppContainer) {
                     if (error.message?.contains("Sesja Spotify wygasła", ignoreCase = true) == true) {
                         container.onSpotifySessionInvalid()
                     }
-                    if (!refreshing) loadError = error.message
+                    if (!refreshing) homeError = error.message ?: errorUnknownLabel
                 }
-            loading = false
+            homeLoading = false
         }
 
         LaunchedEffect(destination, container.spotifyRepository, playbackSettings.dataSource, loadRetryGeneration) {
             if (destination != Destination.PLAYLISTS || savedPlaylistsLoaded) return@LaunchedEffect
+            if (retryOpen == null) loadError = null
             runCatching { container.spotifyRepository.getSavedPlaylists() }
                 .onSuccess { savedPlaylists = it; savedPlaylistsLoaded = true }
                 .onFailure { error ->
@@ -534,10 +546,12 @@ private fun NutaAppContent(container: AppContainer) {
                                 modifier = Modifier.matchParentSize(),
                             )
                         }
+                        val onHome = destination == Destination.HOME && selectedPlaylist == null
+                        val visibleError = loadError ?: homeError.takeIf { onHome }
                         when {
-                            loading -> CircularProgressIndicator(Modifier.align(Alignment.Center))
-                            loadError != null -> Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                                ErrorState(loadError ?: errorUnknownLabel)
+                            loading || (onHome && homeLoading) -> CircularProgressIndicator(Modifier.align(Alignment.Center))
+                            visibleError != null -> Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                ErrorState(visibleError)
                                 Spacer(Modifier.height(10.dp))
                                 Button(onClick = {
                                     val retry = retryOpen

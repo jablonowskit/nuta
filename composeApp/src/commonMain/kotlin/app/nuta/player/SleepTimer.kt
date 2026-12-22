@@ -1,5 +1,6 @@
 package app.nuta.player
 
+import app.nuta.core.models.PlayerStatus
 import app.nuta.domain.AudioPlayer
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -49,8 +50,12 @@ class SleepTimer(
         val startIndex = player.state.value.currentIndex
         val startId = player.state.value.currentTrack?.id
         // Zmiana utworu = poprzedni się skończył (albo ktoś przełączył) — wtedy pauza.
-        player.state.first { it.currentIndex != startIndex || it.currentTrack?.id != startId }
-        player.pause()
+        // ENDED = skończył się ostatni utwór kolejki: indeks się nie zmienia, więc bez tego warunku
+        // timer czekał dalej i pauzował dopiero następny, włączony później utwór.
+        val end = player.state.first {
+            it.currentIndex != startIndex || it.currentTrack?.id != startId || it.status == PlayerStatus.ENDED
+        }
+        if (end.status != PlayerStatus.ENDED) player.pause()
     }
 
     fun cancel() {

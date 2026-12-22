@@ -26,16 +26,9 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.doubleOrNull
-import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
-import java.net.StandardProtocolFamily
-import java.net.UnixDomainSocketAddress
-import java.nio.ByteBuffer
-import java.nio.channels.SocketChannel
 import java.nio.charset.StandardCharsets
 import java.nio.file.Files
-import java.nio.file.Path
-import java.util.UUID
 
 class MpvAudioPlayer(
     private val scope: CoroutineScope,
@@ -48,7 +41,9 @@ class MpvAudioPlayer(
     private val _state = MutableStateFlow(queueStore.load())
     override val state: StateFlow<PlayerState> = _state.asStateFlow()
     private val loadMutex = Mutex()
-    private val socketPath = Path.of("/tmp", "nuta-mpv-${UUID.randomUUID()}.sock")
+    private val ipc = MpvIpc()
+    /** Pozycja do użycia przy najbliższym załadowaniu: z poprzedniej sesji albo przewinięta przed startem. */
+    private var pendingResumeMs = _state.value.positionMs
     private var process: Process? = null
     private var ticker: Job? = null
     private var processLogReader: Job? = null
@@ -177,7 +172,9 @@ class MpvAudioPlayer(
     private suspend fun loadCurrentLocked() {
         val current = _state.value.currentTrack ?: return
         playbackGeneration++
-        val resumeMs = longTrackPositions.positionFor(current)
+        val resumeMs = (pendingResumeMs.takeIf { it > 0 } ?: longTrackPositions.positionFor(current))
+            ?.takeIf { current.durationMs <= 0 || it < current.durationMs - 5_000 } // przy samym końcu: od początku
+        pendingResumeMs = 0
         _state.value = _state.value.copy(status = PlayerStatus.LOADING, positionMs = resumeMs ?: 0, errorMessage = null)
         logger.info("MpvPlayer", "track_resolving", "Rozpoczęto przygotowanie źródła audio")
         try {
@@ -207,6 +204,7 @@ class MpvAudioPlayer(
     /** Wymaga trzymania [loadMutex]. */
     private suspend fun stopPlaybackLocked() {
         playbackGeneration++
+        pendingResumeMs = 0
         ticker?.cancel()
         if (process?.isAlive == true) runCatching { sendCommand("stop") }
     }
@@ -225,7 +223,12 @@ class MpvAudioPlayer(
         // 0..0 zawsze wracałoby na początek, mimo że sam strumień faktycznie da się przewijać.
         val duration = _state.value.durationMs
         val bounded = if (duration > 0) positionMs.coerceIn(0, duration) else positionMs.coerceAtLeast(0)
-        sendCommand("seek", bounded / 1_000.0, "absolute", "exact")
+        if (_state.value.status == PlayerStatus.PLAYING || _state.value.status == PlayerStatus.PAUSED) {
+            sendCommand("seek", bounded / 1_000.0, "absolute", "exact")
+        } else {
+            // mpv nic nie odtwarza (albo jeszcze nie działa) — komenda skończyłaby się wyjątkiem
+            pendingResumeMs = bounded
+        }
         _state.value = _state.value.copy(positionMs = bounded)
         persistQueue()
         _state.value.currentTrack?.let { longTrackPositions.remember(it, bounded, duration) }
@@ -245,13 +248,13 @@ class MpvAudioPlayer(
     }
 
     private suspend fun ensureProcess() {
-        if (process?.isAlive == true && Files.exists(socketPath)) return
+        if (process?.isAlive == true) return
         shutdownLocked()
         val output = System.getenv("NUTA_MPV_AUDIO_OUTPUT")?.takeIf(String::isNotBlank) ?: "auto"
         logger.debug("MpvPlayer", "process_starting", "Uruchamianie procesu mpv", fields = mapOf("audioOutput" to output))
         process = ProcessBuilder(
             "mpv", "--idle=yes", "--no-video", "--audio-display=no", "--no-terminal",
-            "--msg-level=all=warn", "--ao=$output", "--input-ipc-server=$socketPath",
+            "--msg-level=all=warn", "--ao=$output", "--input-ipc-server=${ipc.address}",
         ).redirectErrorStream(true).start()
         processLogReader = scope.launch(Dispatchers.IO) {
             process?.inputStream?.bufferedReader()?.useLines { lines ->
@@ -261,14 +264,14 @@ class MpvAudioPlayer(
             }
         }
         repeat(50) {
-            if (Files.exists(socketPath)) {
+            if (withContext(Dispatchers.IO) { ipc.isReady() }) {
                 logger.info("MpvPlayer", "process_started", "Proces mpv jest gotowy", fields = mapOf("pid" to (process?.pid()?.toString() ?: "unknown")))
                 return
             }
             if (process?.isAlive != true) error("Proces mpv zakończył się podczas uruchamiania")
             delay(100)
         }
-        error("Nie powstał socket IPC mpv")
+        error("Nie powstał kanał IPC mpv")
     }
 
     // Blokujący odczyt z socketu mpv potrafi nigdy nie wrócić, gdy proces zawiesi się
@@ -283,37 +286,16 @@ class MpvAudioPlayer(
         val commandName = values.firstOrNull()?.toString() ?: "unknown"
         logger.trace("MpvPlayer", "ipc_command_sent", "Wysyłanie komendy IPC", fields = mapOf("command" to commandName, "requestId" to requestId.toString()))
         val payload = "{\"command\":$command,\"request_id\":$requestId}\n".toByteArray(StandardCharsets.UTF_8)
-        SocketChannel.open(StandardProtocolFamily.UNIX).use { socket ->
-            socket.connect(UnixDomainSocketAddress.of(socketPath))
-            val buffer = ByteBuffer.wrap(payload)
-            while (buffer.hasRemaining()) socket.write(buffer)
-            val responseBytes = ByteBuffer.allocate(64 * 1024)
-            while (responseBytes.position() < responseBytes.capacity()) {
-                val read = socket.read(responseBytes)
-                if (read < 0 || (responseBytes.position() > 0 && responseBytes.get(responseBytes.position() - 1) == '\n'.code.toByte())) break
-            }
-            responseBytes.flip()
-            val responseText = StandardCharsets.UTF_8.decode(responseBytes).toString().trim()
-            // MPV may append asynchronous events (for example `idle`) to the
-            // same socket read. Pick the object belonging to this command.
-            val response = responseText.lineSequence()
-                .filter(String::isNotBlank)
-                .mapNotNull { line ->
-                    runCatching { kotlinx.serialization.json.Json.parseToJsonElement(line).jsonObject }.getOrNull()
-                }
-                .firstOrNull { candidate ->
-                    candidate["request_id"]?.jsonPrimitive?.content == requestId.toString()
-                }
-                ?: error("Brak odpowiedzi mpv dla komendy $commandName (requestId=$requestId)")
-            val error = response["error"]?.jsonPrimitive?.content ?: "missing"
-            logger.trace("MpvPlayer", "ipc_response_received", "Odebrano odpowiedź IPC", fields = mapOf("command" to commandName, "requestId" to requestId.toString(), "result" to error))
-            // At EOF some properties disappear before idle-active becomes true.
-            // Keep polling so the queue can advance on that reliable signal.
-            if (error != "success" && !(commandName == "get_property" && error == "property unavailable")) {
-                error("mpv odrzucił komendę $commandName: $error")
-            }
-            response
+        val response = ipc.exchange(payload, requestId)
+            ?: error("Brak odpowiedzi mpv dla komendy $commandName (requestId=$requestId)")
+        val error = response["error"]?.jsonPrimitive?.content ?: "missing"
+        logger.trace("MpvPlayer", "ipc_response_received", "Odebrano odpowiedź IPC", fields = mapOf("command" to commandName, "requestId" to requestId.toString(), "result" to error))
+        // At EOF some properties disappear before idle-active becomes true.
+        // Keep polling so the queue can advance on that reliable signal.
+        if (error != "success" && !(commandName == "get_property" && error == "property unavailable")) {
+            error("mpv odrzucił komendę $commandName: $error")
         }
+        response
     }
 
     private fun startTicker() {
@@ -470,7 +452,7 @@ class MpvAudioPlayer(
         runCatching { process?.inputStream?.close() }
         runCatching { process?.destroyForcibly() }
         process = null
-        runCatching { Files.deleteIfExists(socketPath) }
+        ipc.cleanup()
     }
 }
 
