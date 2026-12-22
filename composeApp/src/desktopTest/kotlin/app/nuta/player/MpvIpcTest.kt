@@ -37,8 +37,14 @@ class MpvIpcTest {
         val stop = if (windows) startPipeServer(ipc.address) else startSocketServer(ipc.address)
         try {
             val deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(30)
-            while (!ipc.isReady() && System.nanoTime() < deadline) Thread.sleep(50)
-            assertTrue(ipc.isReady(), "kanał nie powstał")
+            // Jedno udane sprawdzenie wystarcza: na Windows zajmuje ono instancję potoku, więc drugie
+            // zaraz po nim trafia w przerwę, zanim serwer wystawi następną.
+            var ready = ipc.isReady()
+            while (!ready && System.nanoTime() < deadline) {
+                Thread.sleep(50)
+                ready = ipc.isReady()
+            }
+            assertTrue(ready, "kanał nie powstał")
             repeat(3) {
                 val response = ipc.exchange("{\"command\":[\"x\"],\"request_id\":7}\n".toByteArray(), 7)
                 assertEquals("1.5", response?.get("data").toString())
