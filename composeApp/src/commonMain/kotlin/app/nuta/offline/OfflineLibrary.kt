@@ -3,6 +3,9 @@ package app.nuta.offline
 import app.nuta.core.logging.NutaLogger
 import app.nuta.core.models.Track
 import java.io.File
+import java.io.IOException
+import java.nio.file.Files
+import java.nio.file.StandardCopyOption
 import java.security.MessageDigest
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -216,14 +219,27 @@ class OfflineLibrary(
             }
             val temporary = File(directory, indexFile.name + ".tmp")
             temporary.writeText(root.toString())
-            if (!temporary.renameTo(indexFile)) {
-                indexFile.delete()
-                check(temporary.renameTo(indexFile)) { "Nie udało się podmienić indeksu" }
-            }
+            replaceIndex(temporary)
         }.onFailure { error ->
             logger.warn("Offline", "index_save_failed", "Nie udało się zapisać listy pobranych", fields = mapOf("reason" to (error.message ?: "unknown")))
         }
         Unit
+    }
+
+    /**
+     * Stary indeks znika dopiero razem z pojawieniem się nowego. Windows odmawia podmiany pliku,
+     * który ktoś akurat czyta (antywirus, test w CI 2026-12-22) — to trwa chwilę, więc ponawiamy.
+     */
+    private fun replaceIndex(temporary: File) {
+        repeat(ReplaceAttempts - 1) {
+            try {
+                Files.move(temporary.toPath(), indexFile.toPath(), StandardCopyOption.REPLACE_EXISTING)
+                return
+            } catch (_: IOException) {
+                Thread.sleep(ReplaceRetryMs)
+            }
+        }
+        Files.move(temporary.toPath(), indexFile.toPath(), StandardCopyOption.REPLACE_EXISTING)
     }
 
     private fun load(): OfflineState {
@@ -294,6 +310,8 @@ class OfflineLibrary(
 
     private companion object {
         const val MaxAttempts = 2
+        const val ReplaceAttempts = 10
+        const val ReplaceRetryMs = 30L
         const val AudioSuffix = ".audio"
         const val PartSuffix = ".part"
 
