@@ -17,6 +17,8 @@ import app.nuta.listenbrainz.ListenBrainzRepository
 import app.nuta.listenbrainz.ListenBrainzScrobbler
 import app.nuta.musicbrainz.MusicBrainzRepository
 import app.nuta.domain.SpotifyRepository
+import app.nuta.offline.OfflineFirstMediaService
+import app.nuta.offline.OfflineLibrary
 import app.nuta.player.QueueContinuation
 import app.nuta.player.SleepTimer
 import app.nuta.ui.initPlatformBrowser
@@ -33,6 +35,7 @@ import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
+import java.io.File
 import java.time.Instant
 
 /**
@@ -60,6 +63,8 @@ object AppServices {
     lateinit var youtubeMediaService: YouTubeMediaService
         private set
     lateinit var listenBrainzRepository: ListenBrainzRepository
+        private set
+    lateinit var offlineLibrary: OfflineLibrary
         private set
 
     val audioPlayer = MutableStateFlow<Media3AudioPlayer?>(null)
@@ -95,7 +100,16 @@ object AppServices {
         )
         val youTube = AndroidYouTubeMediaService(logger, playbackSettings, context.applicationContext)
         val soundCloud = AndroidSoundCloudMediaService(logger, playbackSettings)
-        youtubeMediaService = SourceSelectingMediaService(playbackSettings, youTube, soundCloud, logger)
+        val onlineMedia = SourceSelectingMediaService(playbackSettings, youTube, soundCloud, logger)
+        // filesDir, nie cacheDir: system sam czyści cacheDir, gdy brakuje miejsca
+        offlineLibrary = OfflineLibrary(
+            directory = File(context.applicationContext.filesDir, "offline"),
+            scope = scope,
+            downloader = AndroidStreamDownloader(onlineMedia),
+            networkAllowed = { isOnline(unmeteredOnly = playbackSettings.settings.value.downloadOnWifiOnly) },
+            logger = logger,
+        )
+        youtubeMediaService = OfflineFirstMediaService(onlineMedia, offlineLibrary)
         val likedCache = SharedPreferencesLikedTracksCache(
             context.getSharedPreferences("listenbrainz-liked-cache", Context.MODE_PRIVATE),
         )
@@ -188,6 +202,8 @@ object AppServices {
                         context.getSharedPreferences("playback-queue", Context.MODE_PRIVATE),
                         playbackSettings,
                         PlaybackWakeLock(context),
+                        offlineLibrary,
+                        isOnline = { isOnline(unmeteredOnly = false) },
                     )
                     audioPlayer.value = player
                     connecting = false
@@ -224,6 +240,14 @@ object AppServices {
         }
     }
 
+    /** Przy błędzie odczytu zakładamy, że sieć jest — najwyżej żądanie się nie uda. */
+    private fun isOnline(unmeteredOnly: Boolean): Boolean = runCatching {
+        val cm = appContext?.getSystemService(ConnectivityManager::class.java) ?: return@runCatching true
+        val capabilities = cm.getNetworkCapabilities(cm.activeNetwork) ?: return@runCatching false
+        capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) &&
+            (!unmeteredOnly || capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_NOT_METERED))
+    }.getOrDefault(!unmeteredOnly)
+
     private fun registerNetworkCallback(context: Context) {
         if (networkCallback != null) return
         val cm = context.getSystemService(ConnectivityManager::class.java) ?: return
@@ -231,6 +255,8 @@ object AppServices {
             override fun onAvailable(network: Network) {
                 logger.info("Playback", "network_available", "Sieć dostępna — sygnał odświeżenia")
                 _networkResumed.tryEmit(Unit)
+                // onAvailable przychodzi, zanim sieć stanie się domyślną — od razu isOnline widziałoby poprzednią
+                scope.launch { delay(NETWORK_SETTLE_MS); offlineLibrary.resume() }
                 if (audioPlayer.value == null && !shutDown) retryConnect(context)
             }
         }
@@ -242,6 +268,7 @@ object AppServices {
             .onFailure { logger.warn("Playback", "network_callback_failed", "Nie zarejestrowano NetworkCallback", fields = mapOf("reason" to (it.message ?: "unknown"))) }
     }
 
+    private const val NETWORK_SETTLE_MS = 2_000L
     private const val MAX_CONNECT_ATTEMPTS = 5
     private const val CONNECT_RETRY_BASE_MS = 500L
     private const val CONNECT_RETRY_MAX_MS = 8_000L

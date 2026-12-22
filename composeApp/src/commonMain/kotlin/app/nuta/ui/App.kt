@@ -180,6 +180,7 @@ fun NutaApp(container: AppContainer) {
     CompositionLocalProvider(
         LocalDensity provides Density(density.density, settings.fontScale),
         LocalLoadCovers provides settings.loadCovers,
+        LocalOfflineLibrary provides container.offline,
     ) {
         ProvideNutaPalette(palette) {
             MaterialTheme(colors = palette.toColors()) {
@@ -322,6 +323,16 @@ private fun NutaAppContent(container: AppContainer) {
             selectedPlaylist = null
             loadError = null
             loading = false
+        }
+
+        // Lista pobranych nie potrzebuje sieci, więc musi dać się otworzyć także z ekranu błędu.
+        val offlineLabel = stringResource(Res.string.offline_title)
+        fun openOffline() {
+            openJob?.cancel()
+            retryOpen = null
+            loading = false
+            loadError = null
+            selectedPlaylist = Playlist(OfflinePlaylistId, offlineLabel, "", emptyList())
         }
 
         fun selectPlaylist(playlist: Playlist) {
@@ -472,6 +483,9 @@ private fun NutaAppContent(container: AppContainer) {
                     // przerwanego ładowania.
                     if (error is CancellationException) throw error
                     likedError = error.message ?: likedFetchFailedLabel
+                    if (likedTracks.isEmpty()) {
+                        likedTracks = runCatching { container.spotifyRepository.getCachedLikedTracks() }.getOrDefault(emptyList())
+                    }
                 }
             likedLoading = false
         }
@@ -547,7 +561,8 @@ private fun NutaAppContent(container: AppContainer) {
                             )
                         }
                         val onHome = destination == Destination.HOME && selectedPlaylist == null
-                        val visibleError = loadError ?: homeError.takeIf { onHome }
+                        val offlineOpen = selectedPlaylist?.id == OfflinePlaylistId
+                        val visibleError = (loadError ?: homeError.takeIf { onHome }).takeIf { !offlineOpen }
                         when {
                             loading || (onHome && homeLoading) -> CircularProgressIndicator(Modifier.align(Alignment.Center))
                             visibleError != null -> Column(horizontalAlignment = Alignment.CenterHorizontally) {
@@ -560,7 +575,10 @@ private fun NutaAppContent(container: AppContainer) {
                                         loadRetryGeneration++
                                     }
                                 }) { Text(stringResource(Res.string.retry)) }
+                                Spacer(Modifier.height(10.dp))
+                                OpenOfflineButton(::openOffline)
                             }
+                            offlineOpen -> OfflineTracks(selectedPlaylist!!, playerState, container, onAddToPlaylist = ::openAddToPlaylistDialog, onBack = { selectedPlaylist = null })
                             selectedPlaylist != null -> PlaylistDetails(
                                 selectedPlaylist!!,
                                 playerState,
@@ -580,7 +598,7 @@ private fun NutaAppContent(container: AppContainer) {
                                     onOpenStats = { destination = Destination.STATS },
                                     onOpenHistory = { destination = Destination.HISTORY },
                                 )
-                                Destination.PLAYLISTS -> PlaylistsScreen(savedPlaylists.map(::withCover), ::selectPlaylist, onCreatePlaylist = { createPlaylistDialogOpen = true })
+                                Destination.PLAYLISTS -> PlaylistsScreen(savedPlaylists.map(::withCover), ::selectPlaylist, onCreatePlaylist = { createPlaylistDialogOpen = true }, onOpenOffline = ::openOffline)
                                 Destination.LIKED -> LikedScreen(
                                     likedTracks,
                                     likedLoading,
@@ -689,6 +707,21 @@ private fun NutaAppContent(container: AppContainer) {
             }
         }
     }
+
+/** Lista na żywo: utwór usunięty z pobranych znika, a świeżo pobrany się pojawia. */
+@Composable
+private fun OfflineTracks(
+    playlist: Playlist,
+    playerState: app.nuta.core.models.PlayerState,
+    container: AppContainer,
+    onAddToPlaylist: (Track) -> Unit,
+    onBack: () -> Unit,
+) {
+    val library = container.offline ?: return
+    val state by library.state.collectAsState()
+    val tracks = remember(state.saved) { state.saved.map { it.track } }
+    PlaylistDetails(playlist.copy(tracks = tracks), playerState, container, onAddToPlaylist, onBack)
+}
 
 @Composable
 private fun CreatePlaylistDialog(

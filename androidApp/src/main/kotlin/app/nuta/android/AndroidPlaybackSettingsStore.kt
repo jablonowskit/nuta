@@ -51,6 +51,7 @@ class AndroidPlaybackSettingsStore(
             .putBoolean("cassetteBackground", validated.cassetteBackground)
             .putBoolean("loadCovers", validated.loadCovers)
             .putString("theme", validated.theme.name)
+            .putBoolean("downloadOnWifiOnly", validated.downloadOnWifiOnly)
             .remove("listenBrainzApiToken")
             .apply()
         if (validated.listenBrainzApiToken.isBlank()) credentials.clear(ListenBrainzTokenKey)
@@ -77,6 +78,7 @@ class AndroidPlaybackSettingsStore(
         cassetteBackground = preferences.getBoolean("cassetteBackground", true),
         loadCovers = preferences.getBoolean("loadCovers", true),
         theme = enumValue(preferences.getString("theme", null), AppTheme.FOREST),
+        downloadOnWifiOnly = preferences.getBoolean("downloadOnWifiOnly", true),
     )
 
     private inline fun <reified T : Enum<T>> enumValue(value: String?, fallback: T): T =

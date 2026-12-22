@@ -102,6 +102,7 @@ internal fun TrackRow(
             // dodatkową linię, znacząco zmniejszając liczbę widocznych utworów na ekranie.
             Text(track.title, fontWeight = if (active) FontWeight.Bold else FontWeight.Normal, maxLines = 1, overflow = TextOverflow.Ellipsis, softWrap = false)
             Row(verticalAlignment = Alignment.CenterVertically) {
+                OfflineBadge(track.id)
                 Text(track.artists.joinToString(), modifier = Modifier.weight(1f), color = palette.muted, fontSize = 12.sp)
                 Text(formatTime(track.durationMs), color = palette.muted, fontSize = 12.sp, modifier = Modifier.padding(end = 8.dp))
             }
@@ -128,6 +129,7 @@ internal fun TrackRow(
             if (onVideo != null) {
                 DropdownMenuItem(onClick = { menuOpen = false; onVideo() }) { Text(stringResource(Res.string.music_video)) }
             }
+            OfflineMenuItem(track) { menuOpen = false }
             if (onLongPress != null) {
                 DropdownMenuItem(onClick = { menuOpen = false; onLongPress() }) { Text(stringResource(Res.string.add_to_playlist_menu)) }
             }

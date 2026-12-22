@@ -14,6 +14,7 @@ import app.nuta.player.LongTrackPositions
 import app.nuta.core.models.PlayerState
 import app.nuta.core.models.PlayerStatus
 import app.nuta.core.models.Track
+import app.nuta.core.models.nextIndexIn
 import app.nuta.core.models.withAppended
 import app.nuta.core.models.withInsertedNext
 import app.nuta.core.models.withMoved
@@ -21,6 +22,8 @@ import app.nuta.core.models.withRemovedOther
 import app.nuta.core.models.withResolvedDuration
 import app.nuta.core.models.withShuffledUpcoming
 import app.nuta.domain.AudioPlayer
+import app.nuta.offline.OfflineFirstMediaService
+import app.nuta.offline.OfflineLibrary
 import app.nuta.settings.LoudnessNormalization
 import app.nuta.settings.PlaybackSettingsStore
 import app.nuta.youtube.YouTubeMediaService
@@ -51,6 +54,8 @@ class Media3AudioPlayer(
     private val queuePreferences: SharedPreferences,
     private val settingsStore: PlaybackSettingsStore,
     private val wakeLock: PlaybackWakeLock,
+    private val offline: OfflineLibrary,
+    private val isOnline: () -> Boolean,
 ) : AudioPlayer {
     /** Pozycja z poprzedniej sesji — użyta raz przy pierwszym odtworzeniu przywróconego utworu. */
     private var pendingResumePositionMs = queuePreferences.getLong("positionMs", 0L).coerceAtLeast(0L)
@@ -484,6 +489,8 @@ class Media3AudioPlayer(
      * którego player użyje po prefetch_hit.
      */
     private fun preloadStreamStart(track: Track, url: String) {
+        // pobrany utwór i tak idzie z dysku, a ta fabryka umie tylko http
+        if (url.startsWith(OfflineFirstMediaService.FileUrlPrefix)) return
         val factory = PlaybackQueueBridge.cachingDataSourceFactory ?: return
         val startedAtMs = System.currentTimeMillis()
         val source = factory.createDataSource()
@@ -660,16 +667,20 @@ class Media3AudioPlayer(
      * Utwór, którego nie da się zagrać (po nieudanym ponowieniu albo błędzie rozwiązywania strumienia),
      * nie zatrzymuje słuchania: przeskakujemy do następnego. Po [MaxConsecutiveFailures] porażkach z rzędu
      * zostajemy w ERROR — przy braku sieci nie przelatujemy całej kolejki. Licznik zeruje stabilne granie.
+     * Bez sieci od razu szukamy dalej w kolejce utworu pobranego na urządzenie.
      */
     private fun skipFailedTrack(reason: String) {
         val state = stateFlow.value
-        if (pauseRequested || ++consecutiveFailures >= MaxConsecutiveFailures) return
-        if (state.currentIndex + 1 !in state.queue.indices) return
+        if (pauseRequested) return
+        val savedNext = if (isOnline()) null else state.nextIndexIn(offline.state.value.savedIds)
+        if (savedNext == null && ++consecutiveFailures >= MaxConsecutiveFailures) return
+        val target = savedNext ?: (state.currentIndex + 1)
+        if (target !in state.queue.indices) return
         logger.warn("Media3Player", "track_skipped", "Pomijam utwór, którego nie da się zagrać", fields = mapOf(
             "reason" to reason, "track" to state.currentTrack?.title.orEmpty(), "failures" to consecutiveFailures.toString(),
         ))
         retryingAfterError = false
-        scope.launch { next() }
+        scope.launch { playAt(target) }
     }
 
     private fun isCurrentLoad(generation: Long, trackId: String): Boolean =

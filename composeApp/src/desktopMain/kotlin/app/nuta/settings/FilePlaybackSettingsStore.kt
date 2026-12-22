@@ -109,6 +109,7 @@ class FilePlaybackSettingsStore(
             cassetteBackground = root["cassetteBackground"]?.jsonPrimitive?.boolean ?: defaults.cassetteBackground,
             loadCovers = root["loadCovers"]?.jsonPrimitive?.boolean ?: defaults.loadCovers,
             theme = root["theme"]?.jsonPrimitive?.contentOrNull?.let(::enumOrNull) ?: defaults.theme,
+            downloadOnWifiOnly = root["downloadOnWifiOnly"]?.jsonPrimitive?.boolean ?: defaults.downloadOnWifiOnly,
         ).validated().also {
             logger.info("PlaybackSettings", "settings_loaded", "Odtworzono ustawienia odtwarzania z dysku", fields = mapOf("path" to file.toString()))
         }
@@ -144,6 +145,7 @@ class FilePlaybackSettingsStore(
                 put("cassetteBackground", value.cassetteBackground)
                 put("loadCovers", value.loadCovers)
                 put("theme", value.theme.name)
+                put("downloadOnWifiOnly", value.downloadOnWifiOnly)
             }.toString()
             val temporary = file.resolveSibling("${file.fileName}.tmp")
             Files.writeString(

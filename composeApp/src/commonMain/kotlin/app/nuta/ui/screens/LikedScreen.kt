@@ -29,6 +29,7 @@ import app.nuta.core.models.PlayerStatus
 import app.nuta.core.models.Track
 import app.nuta.resources.*
 import app.nuta.ui.trackTextInputFocus
+import app.nuta.ui.DownloadAllButton
 import app.nuta.ui.EmptyState
 import app.nuta.ui.ErrorState
 import app.nuta.ui.Heading
@@ -76,8 +77,9 @@ internal fun LikedScreen(
     }
     Column(Modifier.fillMaxSize()) {
         when {
-            loading -> CircularProgressIndicator(Modifier.align(Alignment.CenterHorizontally))
-            error != null -> {
+            // Bez sieci zostaje lista zapamiętana z poprzedniego razu — pobrane utwory dalej z niej grają.
+            loading && tracks.isEmpty() -> CircularProgressIndicator(Modifier.align(Alignment.CenterHorizontally))
+            error != null && tracks.isEmpty() -> {
                 ErrorState(error)
                 Spacer(Modifier.height(10.dp))
                 Button(onClick = onRetry, modifier = Modifier.align(Alignment.CenterHorizontally)) {
@@ -94,6 +96,8 @@ internal fun LikedScreen(
                         }
                     }) { Text(stringResource(Res.string.liked_play_all, shown.size), maxLines = 1, softWrap = false) }
                     OutlinedButton(enabled = shown.isNotEmpty(), onClick = { scope.launch { container.audioPlayer.appendToQueue(shown) } }) { Text(stringResource(Res.string.add_all_to_queue), maxLines = 1, softWrap = false) }
+                    DownloadAllButton(shown)
+                    if (error != null) OutlinedButton(onClick = onRetry) { Text(stringResource(Res.string.retry), maxLines = 1, softWrap = false) }
                     // jeden przycisk przełączający po kolei zamiast trzeciego rzędu — na telefonie brakuje miejsca
                     OutlinedButton(onClick = { sort = LikedSort.entries[(sort.ordinal + 1) % LikedSort.entries.size] }) {
                         Text(

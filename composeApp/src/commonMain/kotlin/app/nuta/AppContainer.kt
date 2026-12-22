@@ -4,6 +4,7 @@ import app.nuta.update.AppUpdater
 import app.nuta.core.logging.MemoryLogger
 import app.nuta.domain.AudioPlayer
 import app.nuta.domain.SpotifyRepository
+import app.nuta.offline.OfflineLibrary
 import app.nuta.player.QueueContinuation
 import app.nuta.player.SleepTimer
 import app.nuta.youtube.YouTubeMediaService
@@ -33,4 +34,6 @@ data class AppContainer(
     val queueContinuation: QueueContinuation = QueueContinuation(playbackSettings, { spotifyRepository }, logger),
     /** Aktualizacja z GitHuba — tylko Android (desktop: null, sekcja w Ustawieniach się nie pokazuje). */
     val appUpdater: AppUpdater? = null,
+    /** Utwory pobrane na urządzenie — tylko Android. */
+    val offline: OfflineLibrary? = null,
 )

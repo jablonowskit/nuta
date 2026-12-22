@@ -189,4 +189,20 @@
     <string name="update_install">Download and install %1$s</string>
     <string name="update_downloading">Downloading %1$s… %2$s</string>
     <string name="update_failed">Check failed: %1$s</string>
+    <string name="offline_title">Downloads</string>
+    <string name="offline_desc">Tracks saved on this device play without internet. Downloading runs while the app is open or music is playing.</string>
+    <string name="offline_download">Download</string>
+    <string name="offline_download_all">Download all</string>
+    <string name="offline_downloading">Downloading: %1$d of %2$d</string>
+    <string name="offline_all_saved">Downloaded ✓</string>
+    <string name="offline_cancel">Cancel download</string>
+    <string name="offline_remove">Remove downloaded file</string>
+    <string name="offline_open">Downloads (%1$d)</string>
+    <string name="offline_saved_summary">Saved: %1$d (%2$s)</string>
+    <string name="offline_pending">Queued: %1$d</string>
+    <string name="offline_waiting">Waiting for network: %1$d</string>
+    <string name="offline_failed">Failed: %1$d</string>
+    <string name="offline_remove_all">Remove all downloads</string>
+    <string name="offline_remove_all_confirm">Really remove?</string>
+    <string name="offline_wifi_only">Download over Wi-Fi only</string>
 </resources>

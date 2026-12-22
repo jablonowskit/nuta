@@ -23,7 +23,10 @@ import app.nuta.core.models.PlayerStatus
 import app.nuta.core.models.Playlist
 import app.nuta.core.models.Track
 import app.nuta.resources.*
+import app.nuta.ui.DownloadAllButton
 import app.nuta.ui.EmptyState
+import app.nuta.ui.OfflinePlaylistId
+import app.nuta.ui.OpenOfflineButton
 import app.nuta.ui.Heading
 import app.nuta.ui.PlaylistCard
 import app.nuta.ui.ScrollableLazyColumn
@@ -40,9 +43,12 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.horizontalScroll
 
 @Composable
-internal fun PlaylistsScreen(playlists: List<Playlist>, onSelect: (Playlist) -> Unit, onCreatePlaylist: () -> Unit) {
+internal fun PlaylistsScreen(playlists: List<Playlist>, onSelect: (Playlist) -> Unit, onCreatePlaylist: () -> Unit, onOpenOffline: () -> Unit) {
     Column(Modifier.fillMaxSize()) {
-        Button(onClick = onCreatePlaylist) { Text(stringResource(Res.string.create_playlist_title), maxLines = 1, softWrap = false) }
+        Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Button(onClick = onCreatePlaylist) { Text(stringResource(Res.string.create_playlist_title), maxLines = 1, softWrap = false) }
+            OpenOfflineButton(onOpenOffline)
+        }
         Spacer(Modifier.height(12.dp))
         if (playlists.isEmpty()) EmptyState(stringResource(Res.string.no_playlists)) else ScrollableLazyColumn(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             items(playlists, key = { it.id }) { playlist -> PlaylistCard(playlist) { onSelect(playlist) } }
@@ -71,6 +77,7 @@ internal fun PlaylistDetails(
         Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Button(onClick = { scope.launch { container.audioPlayer.setQueue(playlist.tracks); container.audioPlayer.play() } }) { Text(stringResource(Res.string.play_all), maxLines = 1, softWrap = false) }
             OutlinedButton(onClick = { scope.launch { container.audioPlayer.appendToQueue(playlist.tracks) } }) { Text(stringResource(Res.string.add_all_to_queue), maxLines = 1, softWrap = false) }
+            if (playlist.id != OfflinePlaylistId) DownloadAllButton(playlist.tracks)
         }
         Spacer(Modifier.height(16.dp))
         val onVisibleRangeChanged = rememberPrefetchHandler(playlist.tracks, container)

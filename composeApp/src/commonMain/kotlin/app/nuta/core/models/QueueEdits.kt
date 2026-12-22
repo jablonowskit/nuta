@@ -41,6 +41,10 @@ fun PlayerState.withRemovedOther(index: Int, trackId: String): PlayerState {
     )
 }
 
+/** Najbliższy utwór za bieżącym, którego id jest w [trackIds] (bez sieci: pobrane na urządzenie). */
+fun PlayerState.nextIndexIn(trackIds: Set<String>): Int? =
+    (currentIndex + 1..queue.lastIndex).firstOrNull { queue[it].id in trackIds }
+
 /** Tasuje utwory za bieżącym; zagrane i bieżący zostają na miejscu. */
 fun PlayerState.withShuffledUpcoming(): PlayerState {
     if (currentIndex !in queue.indices) return this

@@ -6,6 +6,7 @@ import android.media.MediaExtractor
 import android.media.MediaFormat
 import app.nuta.audio.Equalizer
 import app.nuta.audio.TrackLoudnessScan
+import app.nuta.offline.OfflineFirstMediaService
 import app.nuta.settings.EqualizerPreset
 import java.nio.ByteOrder
 import kotlin.coroutines.coroutineContext
@@ -27,10 +28,11 @@ internal object TrackLoudnessScanner {
         equalizerPreset: EqualizerPreset,
     ): Double? = withContext(Dispatchers.IO) {
         val userAgent = AndroidYouTubeMediaService.VISIONOS_AGENT.takeIf { "googlevideo.com" in url }
-        val source = HttpMediaDataSource(url, userAgent, contentLength)
+        val savedPath = url.takeIf { it.startsWith(OfflineFirstMediaService.FileUrlPrefix) }?.removePrefix(OfflineFirstMediaService.FileUrlPrefix)
+        val source = if (savedPath == null) HttpMediaDataSource(url, userAgent, contentLength) else null
         val extractor = MediaExtractor()
         try {
-            extractor.setDataSource(source)
+            if (savedPath != null) extractor.setDataSource(savedPath) else extractor.setDataSource(checkNotNull(source))
             val trackIndex = (0 until extractor.trackCount).firstOrNull { index ->
                 extractor.getTrackFormat(index).getString(MediaFormat.KEY_MIME)?.startsWith("audio/") == true
             } ?: return@withContext null
@@ -62,7 +64,7 @@ internal object TrackLoudnessScanner {
             }
         } finally {
             extractor.release()
-            source.close()
+            source?.close()
         }
     }
 

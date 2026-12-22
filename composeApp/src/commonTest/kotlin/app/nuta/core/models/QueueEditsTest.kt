@@ -80,4 +80,10 @@ class QueueEditsTest {
         assertEquals("ab", ids(result).take(2))
         assertEquals(setOf("a", "b", "c", "d"), result.queue.map { it.id }.toSet())
     }
+
+    @Test
+    fun nextSavedTrackIsSearchedOnlyAfterCurrent() {
+        assertEquals(3, abcd.nextIndexIn(setOf("a", "b", "d")))
+        assertEquals(null, abcd.nextIndexIn(setOf("a", "b")))
+    }
 }

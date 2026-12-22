@@ -20,6 +20,7 @@ import androidx.media3.database.StandaloneDatabaseProvider
 import androidx.media3.datasource.DataSource
 import androidx.media3.datasource.DataSourceBitmapLoader
 import androidx.media3.datasource.DataSpec
+import androidx.media3.datasource.DefaultDataSource
 import androidx.media3.datasource.DefaultHttpDataSource
 import androidx.media3.datasource.HttpDataSource
 import androidx.media3.datasource.cache.CacheDataSource
@@ -73,7 +74,8 @@ class PlaybackService : MediaSessionService() {
         val loudnessProcessor = LoudnessAudioProcessor(settingsStore)
         PlaybackQueueBridge.loudnessProcessor = loudnessProcessor
         val player = ExoPlayer.Builder(this)
-            .setMediaSourceFactory(DefaultMediaSourceFactory(cacheFactory))
+            // DefaultDataSource dokłada obsługę file:// (utwory pobrane); http idzie dalej przez cache
+            .setMediaSourceFactory(DefaultMediaSourceFactory(DefaultDataSource.Factory(this, cacheFactory)))
             .setLoadControl(loadControl(settingsStore.settings.value.bufferSize))
             .setRenderersFactory(loudnessAwareRenderersFactory(loudnessProcessor))
             .setSeekBackIncrementMs(10_000)

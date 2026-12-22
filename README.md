@@ -23,6 +23,10 @@ serwisu — utwór zaliczany jest po przesłuchaniu połowy długości albo po
 `cf/recommendation` oraz playlisty Daily/Weekly Jams wyłącznie z historii
 odsłuchań. W trybie Spotify nie wysyłamy niczego.
 
+Na Androidzie utwory można **pobrać do słuchania bez internetu**: „Pobierz" w menu
+utworu (przytrzymanie) albo „Pobierz wszystkie" na playliście i w ulubionych.
+Domyślnie pobieranie czeka na Wi-Fi; miejsce i usuwanie są w Ustawieniach.
+
 Stack: **Kotlin Multiplatform + Compose Multiplatform**, toolchain Java 25 LTS,
 Gradle Wrapper 9.6.1.
 

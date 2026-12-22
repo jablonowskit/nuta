@@ -156,6 +156,7 @@ class MainActivity : ComponentActivity() {
                         sleepTimer = AppServices.sleepTimer,
                         queueContinuation = AppServices.queueContinuation,
                         appUpdater = AppServices.appUpdater,
+                        offline = AppServices.offlineLibrary,
                     )
                 }
                 NutaApp(container)

@@ -66,6 +66,8 @@ data class YouTubePlaybackSettings(
     /** false = okładki nie są pobierane z sieci (oszczędność transferu) — zostaje kafelek z literą. */
     val loadCovers: Boolean = true,
     val theme: AppTheme = AppTheme.FOREST,
+    /** Pobieranie do trybu offline czeka na sieć bez limitu danych. */
+    val downloadOnWifiOnly: Boolean = true,
 ) {
     override fun toString(): String = "YouTubePlaybackSettings(" +
         "fontScale=$fontScale, quality=$quality, codec=$codec, bufferSize=$bufferSize, " +
@@ -73,7 +75,7 @@ data class YouTubePlaybackSettings(
         "audioSource=$audioSource, dataSource=$dataSource, listenBrainzUsername=$listenBrainzUsername, " +
         "listenBrainzApiToken=${if (listenBrainzApiToken.isBlank()) "" else "[REDACTED]"}, " +
         "prefetchEnabled=$prefetchEnabled, autoContinue=$autoContinue, equalizer=$equalizer, playerCollapsed=$playerCollapsed, cacheSizeMb=$cacheSizeMb, " +
-        "cassetteBackground=$cassetteBackground, loadCovers=$loadCovers, theme=$theme)"
+        "cassetteBackground=$cassetteBackground, loadCovers=$loadCovers, theme=$theme, downloadOnWifiOnly=$downloadOnWifiOnly)"
 }
 
 interface PlaybackSettingsStore {

@@ -255,6 +255,46 @@ internal fun SettingsScreen(container: AppContainer, authWarning: String? = null
                 ) { value -> container.playbackSettings.update { it.copy(loadCovers = value) } }
             }
         }
+        container.offline?.let { library ->
+            item {
+                val offline by library.state.collectAsState()
+                var confirmRemove by remember { mutableStateOf(false) }
+                val palette = LocalNutaPalette.current
+                SettingsGroup(stringResource(Res.string.offline_title), stringResource(Res.string.offline_desc)) {
+                    Text(stringResource(Res.string.offline_saved_summary, offline.saved.size, formatBytes(offline.sizeBytes)), color = palette.muted)
+                    if (offline.pending.isNotEmpty()) {
+                        Text(
+                            stringResource(if (offline.waitingForNetwork) Res.string.offline_waiting else Res.string.offline_pending, offline.pending.size),
+                            color = palette.muted,
+                            fontSize = 12.sp,
+                        )
+                    }
+                    if (offline.failed.isNotEmpty()) {
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                            Text(stringResource(Res.string.offline_failed, offline.failed.size), color = MaterialTheme.colors.error, fontSize = 12.sp, modifier = Modifier.weight(1f))
+                            OutlinedButton(onClick = library::retryFailed) { Text(stringResource(Res.string.retry)) }
+                        }
+                    }
+                    if (offline.saved.isNotEmpty() || offline.pending.isNotEmpty()) {
+                        Spacer(Modifier.height(6.dp))
+                        // Drugie kliknięcie potwierdza: ponowne pobranie setek utworów to długa zabawa.
+                        OutlinedButton(onClick = {
+                            if (confirmRemove) library.removeAll()
+                            confirmRemove = !confirmRemove
+                        }) { Text(stringResource(if (confirmRemove) Res.string.offline_remove_all_confirm else Res.string.offline_remove_all)) }
+                    }
+                    Spacer(Modifier.height(10.dp))
+                    Text(stringResource(Res.string.offline_wifi_only), fontSize = 12.sp)
+                    SettingOptions(
+                        options = listOf(false to stringResource(Res.string.loudness_off), true to stringResource(Res.string.option_enabled)),
+                        selected = settings.downloadOnWifiOnly,
+                    ) { value ->
+                        container.playbackSettings.update { it.copy(downloadOnWifiOnly = value) }
+                        library.resume()
+                    }
+                }
+            }
+        }
         item {
             var cacheBytes by remember { mutableStateOf<Long?>(null) }
             var clearedJustNow by remember { mutableStateOf(false) }

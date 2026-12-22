@@ -10,7 +10,6 @@ usuń stąd — historia jest w gicie. Rozmiar to zgrubna ocena: mały ≈ jeden
 - **Pełny gapless / crossfade** (duży) — następny utwór w playliście ExoPlayera zamiast
   jednego elementu. Dopiero jeśli preload początku dźwięku (`preloadNextTrack`) nie zbije
   przerwy poniżej ~0,2 s. Pomiar 27.10.2026: ~0,8 s przed preloadem.
-- **Tryb offline / przypinanie** (duży) — trwałe zapisanie strumieni w `SimpleCache`.
 
 ### Biblioteka
 - **Edycja playlist ListenBrainz** (średni) — usuwanie utworów, zmiana kolejności (API to

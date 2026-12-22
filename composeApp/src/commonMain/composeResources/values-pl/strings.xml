@@ -191,4 +191,20 @@
     <string name="update_install">Pobierz i zainstaluj %1$s</string>
     <string name="update_downloading">Pobieram %1$s… %2$s</string>
     <string name="update_failed">Nie udało się sprawdzić: %1$s</string>
+    <string name="offline_title">Pobrane</string>
+    <string name="offline_desc">Utwory zapisane na urządzeniu grają bez internetu. Pobieranie działa, gdy aplikacja jest otwarta lub gra muzyka.</string>
+    <string name="offline_download">Pobierz</string>
+    <string name="offline_download_all">Pobierz wszystkie</string>
+    <string name="offline_downloading">Pobieranie: %1$d z %2$d</string>
+    <string name="offline_all_saved">Pobrane ✓</string>
+    <string name="offline_cancel">Anuluj pobieranie</string>
+    <string name="offline_remove">Usuń pobrany plik</string>
+    <string name="offline_open">Pobrane (%1$d)</string>
+    <string name="offline_saved_summary">Zapisane: %1$d (%2$s)</string>
+    <string name="offline_pending">W kolejce do pobrania: %1$d</string>
+    <string name="offline_waiting">Czekają na sieć: %1$d</string>
+    <string name="offline_failed">Nieudane: %1$d</string>
+    <string name="offline_remove_all">Usuń wszystkie pobrane</string>
+    <string name="offline_remove_all_confirm">Na pewno usunąć?</string>
+    <string name="offline_wifi_only">Pobieraj tylko przez Wi-Fi</string>
 </resources>
