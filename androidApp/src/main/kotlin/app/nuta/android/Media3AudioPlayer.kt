@@ -32,6 +32,9 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -43,6 +46,7 @@ class Media3AudioPlayer(
     private val logger: NutaLogger,
     private val queuePreferences: SharedPreferences,
     private val settingsStore: PlaybackSettingsStore,
+    private val wakeLock: PlaybackWakeLock,
 ) : AudioPlayer {
     /** Pozycja z poprzedniej sesji — użyta raz przy pierwszym odtworzeniu przywróconego utworu. */
     private var pendingResumePositionMs = queuePreferences.getLong("positionMs", 0L).coerceAtLeast(0L)
@@ -129,7 +133,10 @@ class Media3AudioPlayer(
                     withContext(Dispatchers.Main) {
                         // bez tego retry po chwilowym błędzie sieci zaczynał utwór od 0:00
                         pendingResumePositionMs = player.currentPosition.takeIf { it > 0 } ?: stateFlow.value.positionMs
-                        player.stop(); player.clearMediaItems()
+                        // Bez clearMediaItems: pusta lista zdejmuje powiadomienie i usługę z pierwszego
+                        // planu (MediaNotificationManager), a przy zablokowanym telefonie Android nie
+                        // pozwala jej tam wrócić — odtwarzanie stawało po pierwszym błędzie strumienia.
+                        player.stop()
                     }
                     startPlayback()
                 }
@@ -141,6 +148,7 @@ class Media3AudioPlayer(
     }
     private var bridgeQueueJob: Job? = null
     private var bridgeBufferingJob: Job? = null
+    private var wakeLockJob: Job? = null
 
     init {
         player.addListener(playerListener)
@@ -150,6 +158,24 @@ class Media3AudioPlayer(
             stateFlow.collect { state ->
                 PlaybackQueueBridge.hasNext.value = state.currentIndex + 1 in state.queue.indices
                 PlaybackQueueBridge.hasPrevious.value = state.currentIndex - 1 in state.queue.indices
+            }
+        }
+        // Zwolnienie z opóźnieniem: przejście między utworami i ponowienie po błędzie przechodzą
+        // na chwilę przez IDLE/ERROR, a blokada nie może wtedy puścić.
+        wakeLockJob = scope.launch {
+            try {
+                stateFlow
+                    .map { it.status == PlayerStatus.LOADING || it.status == PlayerStatus.PLAYING }
+                    .distinctUntilChanged()
+                    .collectLatest { active ->
+                        if (active) wakeLock.acquire() else {
+                            delay(WAKE_LOCK_GRACE_MS)
+                            wakeLock.release()
+                        }
+                    }
+            } finally {
+                // tutaj, nie w release(): cancel() nie czeka, więc korutyna mogłaby założyć blokadę już po zwolnieniu
+                wakeLock.release()
             }
         }
         // jedyne źródło prawdy o LOADING/PLAYING/PAUSED: reaguje zarówno na eventy playera jak i na
@@ -199,6 +225,7 @@ class Media3AudioPlayer(
         currentStreamUrl = null
         bridgeQueueJob?.cancel()
         bridgeBufferingJob?.cancel()
+        wakeLockJob?.cancel()
         synchronized(prefetchLock) {
             prefetchCache.values.forEach { it.cancel() }
             prefetchCache.clear()
@@ -775,6 +802,7 @@ class Media3AudioPlayer(
         const val PREFETCH_CACHE_LIMIT = 40
         const val PREFETCH_EXPIRY_MARGIN_MS = 30_000L
         const val STABLE_PLAYBACK_MS = 8_000L
+        const val WAKE_LOCK_GRACE_MS = 10_000L
         const val MaxConsecutiveFailures = 3
         /** Atrapa URI dla wczesnych metadanych — patrz publishSessionMetadata; nigdy nie ładowana. */
         const val PendingStreamUri = "nuta://pending-stream"

@@ -187,6 +187,7 @@ object AppServices {
                         logger,
                         context.getSharedPreferences("playback-queue", Context.MODE_PRIVATE),
                         playbackSettings,
+                        PlaybackWakeLock(context),
                     )
                     audioPlayer.value = player
                     connecting = false
