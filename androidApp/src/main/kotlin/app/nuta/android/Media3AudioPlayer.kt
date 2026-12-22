@@ -95,10 +95,12 @@ class Media3AudioPlayer(
      */
     @Volatile private var pauseRequested = false
     /**
-     * Trwa rozwiązywanie strumienia: player trzyma jeszcze poprzedni utwór, więc przewijanie zmienia
-     * tylko [PlayerState.positionMs], a [loadTrack] przekaże tę pozycję razem z nowym strumieniem.
+     * Trwa rozwiązywanie strumienia: player trzyma jeszcze poprzedni utwór, więc przewinięcie
+     * trafia do [seekWhileLoadingMs], a [loadTrack] przekaże je razem z nowym strumieniem. Osobno od
+     * positionMs, bo tam spóźniony ticker może jeszcze wpisać pozycję poprzedniego utworu.
      */
     @Volatile private var awaitingStream = false
+    @Volatile private var seekWhileLoadingMs: Long? = null
     private val playerListener = object : Player.Listener {
         override fun onPlaybackStateChanged(playbackState: Int) {
             when (playbackState) {
@@ -137,7 +139,10 @@ class Media3AudioPlayer(
                 scope.launch {
                     delay(250)
                     // w tym czasie użytkownik mógł włączyć inny utwór — nie przerywamy mu startu
-                    if (failedGeneration != playbackGeneration) return@launch
+                    if (failedGeneration != playbackGeneration) {
+                        retryingAfterError = false
+                        return@launch
+                    }
                     withContext(Dispatchers.Main) {
                         // bez tego retry po chwilowym błędzie sieci zaczynał utwór od 0:00
                         pendingResumePositionMs = player.currentPosition.takeIf { it > 0 } ?: stateFlow.value.positionMs
@@ -581,6 +586,7 @@ class Media3AudioPlayer(
             pendingResumePositionMs = 0
             if (!isCurrentLoad(generation, track.id)) return
             loudnessScanJob?.cancel()
+            seekWhileLoadingMs = null
             awaitingStream = true
             stateFlow.value = stateFlow.value.copy(
                 status = PlayerStatus.LOADING,
@@ -614,10 +620,9 @@ class Media3AudioPlayer(
                 // Pozycja w setMediaItem, nie seekTo po prepare: MediaController odrzuca seekTo bez
                 // słowa, dopóki sesja nie potwierdzi COMMAND_SEEK_IN_CURRENT_MEDIA_ITEM dla nowego
                 // itemu — wznowienie po restarcie zaczynało od 0:00 (27.10.2026).
-                // Ze stanu, nie z resumeFromMs: użytkownik mógł przewinąć w trakcie ładowania.
-                val startMs = stateFlow.value.positionMs
+                val startMs = seekWhileLoadingMs ?: resumeFromMs
                 awaitingStream = false
-                if (startMs > 0) player.setMediaItem(item, startMs) else player.setMediaItem(item)
+                if (startMs != null) player.setMediaItem(item, startMs) else player.setMediaItem(item)
                 player.prepare()
                 if (!pauseRequested) player.play()
             }
@@ -720,7 +725,7 @@ class Media3AudioPlayer(
         withContext(Dispatchers.Main) {
             stateFlow.value = stateFlow.value.copy(positionMs = target)
             when {
-                awaitingStream -> Unit
+                awaitingStream -> seekWhileLoadingMs = target
                 // Nic nie jest załadowane (np. po restarcie aplikacji) — pozycja czeka na play().
                 player.playbackState == Player.STATE_IDLE -> pendingResumePositionMs = target
                 else -> player.seekTo(target)

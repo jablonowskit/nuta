@@ -43,7 +43,7 @@ class MpvAudioPlayer(
     private val loadMutex = Mutex()
     private val ipc = MpvIpc()
     /** Pozycja do użycia przy najbliższym załadowaniu: z poprzedniej sesji albo przewinięta przed startem. */
-    private var pendingResumeMs = _state.value.positionMs
+    private var pendingResumeMs: Long? = _state.value.positionMs.takeIf { it > 0 }
     private var process: Process? = null
     private var ticker: Job? = null
     private var processLogReader: Job? = null
@@ -172,9 +172,9 @@ class MpvAudioPlayer(
     private suspend fun loadCurrentLocked() {
         val current = _state.value.currentTrack ?: return
         playbackGeneration++
-        val resumeMs = (pendingResumeMs.takeIf { it > 0 } ?: longTrackPositions.positionFor(current))
+        val resumeMs = (pendingResumeMs ?: longTrackPositions.positionFor(current))
             ?.takeIf { current.durationMs <= 0 || it < current.durationMs - 5_000 } // przy samym końcu: od początku
-        pendingResumeMs = 0
+        pendingResumeMs = null
         _state.value = _state.value.copy(status = PlayerStatus.LOADING, positionMs = resumeMs ?: 0, errorMessage = null)
         logger.info("MpvPlayer", "track_resolving", "Rozpoczęto przygotowanie źródła audio")
         try {
@@ -182,7 +182,10 @@ class MpvAudioPlayer(
             youtube.validate(resolution.stream)
             ensureProcess()
             // `start` dotyczy następnego loadfile — ustawiany zawsze, żeby nie przeszedł na kolejny utwór
-            sendCommand("set_property", "start", resumeMs?.let { (it / 1_000.0).toString() } ?: "none")
+            // pendingResumeMs: użytkownik mógł przewinąć w trakcie rozwiązywania strumienia
+            val startMs = pendingResumeMs ?: resumeMs
+            pendingResumeMs = null
+            sendCommand("set_property", "start", startMs?.let { (it / 1_000.0).toString() } ?: "none")
             val loadCommand = resolution.stream.url.use { url -> arrayOf("loadfile", url, "replace") }
             sendCommand(*loadCommand)
             sendCommand("set_property", "af", audioFilter(settingsStore.settings.value))
@@ -196,6 +199,8 @@ class MpvAudioPlayer(
             // Nieudany start zostawiłby proces mpv w niespójnym stanie — sprzątamy,
             // żeby kolejne play() nie uznało półmartwego procesu za gotowy.
             shutdownLocked()
+            // ponowne play() ma zacząć tam, gdzie miało to
+            pendingResumeMs = _state.value.positionMs.takeIf { it > 0 }
             _state.value = _state.value.copy(status = PlayerStatus.ERROR, errorMessage = error.message)
             logger.error("MpvPlayer", "playback_failed", "Nie udało się uruchomić odtwarzania", throwable = error)
         }
@@ -204,7 +209,7 @@ class MpvAudioPlayer(
     /** Wymaga trzymania [loadMutex]. */
     private suspend fun stopPlaybackLocked() {
         playbackGeneration++
-        pendingResumeMs = 0
+        pendingResumeMs = null
         ticker?.cancel()
         if (process?.isAlive == true) runCatching { sendCommand("stop") }
     }
