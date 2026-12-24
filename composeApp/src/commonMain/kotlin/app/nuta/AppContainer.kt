@@ -7,6 +7,7 @@ import app.nuta.domain.SpotifyRepository
 import app.nuta.offline.OfflineLibrary
 import app.nuta.player.QueueContinuation
 import app.nuta.player.SleepTimer
+import app.nuta.youtube.TrackVersions
 import app.nuta.youtube.YouTubeMediaService
 import app.nuta.settings.InMemoryPlaybackSettingsStore
 import app.nuta.settings.PlaybackSettingsStore
@@ -36,4 +37,6 @@ data class AppContainer(
     val appUpdater: AppUpdater? = null,
     /** Utwory pobrane na urządzenie — tylko Android. */
     val offline: OfflineLibrary? = null,
+    /** Ręczny wybór filmu YouTube dla utworu. */
+    val trackVersions: TrackVersions? = null,
 )

@@ -3,6 +3,7 @@ package app.nuta.ui
 import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.layout.Arrangement
@@ -326,7 +327,11 @@ internal fun CompactPlayerBar(
         Modifier.fillMaxWidth(),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Column(Modifier.weight(1f).clickable { onOpenQueue() }) {
+        val openVersions = LocalVersionPicker.current
+        Column(Modifier.weight(1f).combinedClickable(
+            onLongClick = if (track != null && openVersions != null) ({ openVersions(track) }) else null,
+            onClick = { onOpenQueue() },
+        )) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Text(track?.title ?: stringResource(Res.string.nothing_playing), maxLines = 2, overflow = TextOverflow.Clip, softWrap = true, fontWeight = FontWeight.Bold, fontSize = 14.sp, modifier = Modifier.weight(1f))
                 streamBitrateLabel(state)?.let {
@@ -630,6 +635,7 @@ internal fun PlayerBar(
         Text(formatTime(state.durationMs), color = palette.muted, fontSize = 11.sp)
         Spacer(Modifier.width(8.dp))
         MusicVideoButton(track)
+        VersionButton(track)
         LyricsToggleButton(lyricsVisible, onLyricsVisibleChange)
         SleepTimerButton(container)
         Spacer(Modifier.width(6.dp))

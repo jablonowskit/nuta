@@ -25,6 +25,7 @@ import app.nuta.settings.DataSource
 import app.nuta.settings.FilePlaybackSettingsStore
 import app.nuta.soundcloud.NutaSoundCloudMediaService
 import app.nuta.youtube.SourceSelectingMediaService
+import app.nuta.youtube.TrackVersions
 import app.nuta.youtube.VideoMatchCache
 import app.nuta.youtube.nutaYouTubeResolver
 import app.nuta.ui.NutaApp
@@ -67,9 +68,12 @@ fun main() {
     // desktopu, bo poprzedni store żył wyłącznie w pamięci procesu.
     val playbackSettings = FilePlaybackSettingsStore(scope, logger)
     val matchFile = TextFileStore("youtube-matches.txt")
+    val matches = VideoMatchCache(matchFile::load, matchFile::save)
+    val youTube = nutaYouTubeResolver(logger, playbackSettings, matches)
+    val trackVersions = TrackVersions(youTube, matches)
     val youtubeMediaService = SourceSelectingMediaService(
         playbackSettings,
-        nutaYouTubeResolver(logger, playbackSettings, VideoMatchCache(matchFile::load, matchFile::save)),
+        youTube,
         NutaSoundCloudMediaService(logger, playbackSettings),
         logger,
     )
@@ -106,6 +110,7 @@ fun main() {
         youtubeMediaService = youtubeMediaService,
         playbackSettings = playbackSettings,
         queueContinuation = queueContinuation,
+        trackVersions = trackVersions,
     )
     currentRepository = container.spotifyRepository
 
@@ -177,6 +182,7 @@ fun main() {
                             playbackSettings = playbackSettings,
                             sleepTimer = container.sleepTimer,
                             queueContinuation = queueContinuation,
+                            trackVersions = trackVersions,
                         )
                         currentRepository = activeContainer.spotifyRepository
                         tokenExpiresAtMs = token.expiresAtMs

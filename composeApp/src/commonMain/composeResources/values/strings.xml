@@ -157,6 +157,16 @@
     <string name="track_radio">Play similar</string>
     <string name="share_track">Share</string>
     <string name="music_video">Music video (YouTube)</string>
+    <string name="version_menu">Choose another version</string>
+    <string name="version_title">Version: %1$s</string>
+    <string name="version_automatic">Automatic</string>
+    <string name="version_automatic_desc">Nuta picks the best match</string>
+    <string name="version_current">in use</string>
+    <string name="version_loading">Searching YouTube for versions…</string>
+    <string name="version_error">Could not search for versions. Check your internet connection.</string>
+    <string name="version_downloaded_note">Changing this removes the downloaded file and downloads the chosen version.</string>
+    <string name="version_use">Use</string>
+    <string name="version_use_and_download">Change and download</string>
     <string name="equalizer_title">Equalizer</string>
     <string name="equalizer_desc">Tone preset applied before loudness normalization. Boosting presets lower the overall level a little so peaks never clip.</string>
     <string name="equalizer_off">Off</string>

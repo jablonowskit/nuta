@@ -157,6 +157,7 @@ class MainActivity : ComponentActivity() {
                         queueContinuation = AppServices.queueContinuation,
                         appUpdater = AppServices.appUpdater,
                         offline = AppServices.offlineLibrary,
+                        trackVersions = AppServices.trackVersions,
                     )
                 }
                 NutaApp(container)

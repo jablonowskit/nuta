@@ -248,6 +248,19 @@ class MpvAudioPlayer(
     override suspend fun playAt(index: Int) = moveTo(index)
     override suspend fun simulateError() { ticker?.cancel(); _state.update { it.copy(status = PlayerStatus.ERROR, errorMessage = "Symulowany błąd playera") } }
 
+    override suspend fun reloadTrack(trackId: String) {
+        val state = _state.value
+        if (state.currentTrack?.id != trackId) return
+        when (state.status) {
+            PlayerStatus.PAUSED -> loadMutex.withLock {
+                stopPlaybackLocked()
+                _state.update { it.copy(status = PlayerStatus.IDLE, positionMs = 0) }
+            }
+            PlayerStatus.IDLE -> Unit
+            else -> moveTo(state.currentIndex)
+        }
+    }
+
     private suspend fun moveTo(index: Int): Unit = loadMutex.withLock {
         if (index !in _state.value.queue.indices) return@withLock
         stopPlaybackLocked()

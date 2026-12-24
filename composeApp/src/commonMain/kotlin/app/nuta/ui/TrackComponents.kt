@@ -129,6 +129,7 @@ internal fun TrackRow(
             if (onVideo != null) {
                 DropdownMenuItem(onClick = { menuOpen = false; onVideo() }) { Text(stringResource(Res.string.music_video)) }
             }
+            VersionMenuItem(track) { menuOpen = false }
             OfflineMenuItem(track) { menuOpen = false }
             if (onLongPress != null) {
                 DropdownMenuItem(onClick = { menuOpen = false; onLongPress() }) { Text(stringResource(Res.string.add_to_playlist_menu)) }

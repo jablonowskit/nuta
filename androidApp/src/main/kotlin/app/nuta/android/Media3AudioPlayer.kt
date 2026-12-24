@@ -753,6 +753,16 @@ class Media3AudioPlayer(
     override suspend fun playAt(index: Int) { pauseRequested = false; move(index) }
     override suspend fun simulateError() { stateFlow.update { it.copy(status = PlayerStatus.ERROR, errorMessage = "Symulowany błąd") } }
 
+    override suspend fun reloadTrack(trackId: String) {
+        synchronized(prefetchLock) { prefetchCache.remove(trackId) }?.cancel()
+        val state = stateFlow.value
+        // IDLE = nic nie jest wczytane, najbliższe play() i tak rozwiąże strumień od nowa.
+        if (state.currentTrack?.id != trackId || state.status == PlayerStatus.IDLE) return
+        // Pauza zostaje pauzą, także ta z powiadomienia czy słuchawek, która omija pause().
+        if (state.status == PlayerStatus.PAUSED) pauseRequested = true
+        move(state.currentIndex)
+    }
+
     private suspend fun move(index: Int) {
         if (index !in stateFlow.value.queue.indices) return
         cancelLoad()

@@ -81,6 +81,7 @@ import app.nuta.core.models.PlayerStatus
 import app.nuta.core.models.Playlist
 import app.nuta.core.models.SearchResult
 import app.nuta.core.models.Track
+import app.nuta.settings.AudioSource
 import app.nuta.settings.DataSource
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
@@ -177,14 +178,41 @@ fun NutaApp(container: AppContainer) {
     val settings by container.playbackSettings.settings.collectAsState()
     val density = LocalDensity.current
     val palette = settings.theme.toPalette()
+    val scope = rememberCoroutineScope()
+    val versions = container.trackVersions?.takeIf { settings.audioSource != AudioSource.SOUNDCLOUD }
+    var versionTrack by remember { mutableStateOf<Track?>(null) }
+    val openVersions: ((Track) -> Unit)? = if (versions == null) null else ({ versionTrack = it })
     CompositionLocalProvider(
         LocalDensity provides Density(density.density, settings.fontScale),
         LocalLoadCovers provides settings.loadCovers,
         LocalOfflineLibrary provides container.offline,
+        LocalVersionPicker provides openVersions,
     ) {
         ProvideNutaPalette(palette) {
             MaterialTheme(colors = palette.toColors()) {
                 NutaAppContent(container)
+                val track = versionTrack
+                if (track != null && versions != null) {
+                    val offline = container.offline?.state?.collectAsState()?.value
+                    val stored = offline != null && (track.id in offline.savedIds || track.id in offline.pendingIds)
+                    VersionPickerDialog(
+                        track = track,
+                        versions = versions,
+                        downloaded = stored,
+                        onDismiss = { versionTrack = null },
+                        onConfirm = { chosen ->
+                            versionTrack = null
+                            val before = versions.current(track)
+                            versions.choose(track, chosen)
+                            // ten sam film (albo nadal automatycznie) — nie ma czego wczytywać od nowa
+                            val unchanged = if (chosen == null) before?.pinned != true else before?.candidate?.videoId == chosen.videoId
+                            if (!unchanged) {
+                                if (stored) container.offline?.run { remove(setOf(track.id)); download(listOf(track)) }
+                                scope.launch { container.audioPlayer.reloadTrack(track.id) }
+                            }
+                        },
+                    )
+                }
             }
         }
     }

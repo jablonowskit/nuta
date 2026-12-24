@@ -24,6 +24,7 @@ import app.nuta.player.QueueContinuation
 import app.nuta.player.SleepTimer
 import app.nuta.ui.initPlatformBrowser
 import app.nuta.youtube.SourceSelectingMediaService
+import app.nuta.youtube.TrackVersions
 import app.nuta.youtube.VideoMatchCache
 import app.nuta.youtube.YouTubeMediaService
 import kotlinx.coroutines.CoroutineScope
@@ -67,6 +68,8 @@ object AppServices {
     lateinit var listenBrainzRepository: ListenBrainzRepository
         private set
     lateinit var offlineLibrary: OfflineLibrary
+        private set
+    lateinit var trackVersions: TrackVersions
         private set
     /** Jedna na proces: scrobbler powstaje od nowa przy każdym połączeniu z usługą. */
     private lateinit var pendingListens: PendingListens
@@ -114,6 +117,7 @@ object AppServices {
             save = { matchPreferences.edit().putString("matches", it).apply() },
         )
         val youTube = androidYouTubeResolver(logger, playbackSettings, context.applicationContext, matches)
+        trackVersions = TrackVersions(youTube, matches)
         val soundCloud = AndroidSoundCloudMediaService(logger, playbackSettings)
         val onlineMedia = SourceSelectingMediaService(playbackSettings, youTube, soundCloud, logger)
         // filesDir, nie cacheDir: system sam czyści cacheDir, gdy brakuje miejsca

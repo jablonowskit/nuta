@@ -159,6 +159,16 @@
     <string name="track_radio">Graj podobne</string>
     <string name="share_track">Udostępnij</string>
     <string name="music_video">Teledysk (YouTube)</string>
+    <string name="version_menu">Wybierz inną wersję</string>
+    <string name="version_title">Wersja: %1$s</string>
+    <string name="version_automatic">Automatycznie</string>
+    <string name="version_automatic_desc">Najlepsze dopasowanie wybiera Nuta</string>
+    <string name="version_current">teraz używana</string>
+    <string name="version_loading">Szukam wersji w YouTube…</string>
+    <string name="version_error">Nie udało się wyszukać wersji. Sprawdź połączenie z internetem.</string>
+    <string name="version_downloaded_note">Zmiana usunie pobrany plik i pobierze wybraną wersję.</string>
+    <string name="version_use">Użyj</string>
+    <string name="version_use_and_download">Zmień i pobierz</string>
     <string name="equalizer_title">Korektor</string>
     <string name="equalizer_desc">Barwa dźwięku, przed normalizacją głośności. Presety z podbiciem lekko ściszają całość, żeby szczyty nigdy się nie przesterowały.</string>
     <string name="equalizer_off">Wył.</string>
