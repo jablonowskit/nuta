@@ -35,10 +35,12 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
@@ -56,6 +58,8 @@ class Media3AudioPlayer(
     private val wakeLock: PlaybackWakeLock,
     private val offline: OfflineLibrary,
     private val isOnline: () -> Boolean,
+    /** `false`, gdy po bieżącym utworze ma zapaść cisza (wyłącznik „do końca utworu”). */
+    private val gaplessAllowed: Flow<Boolean>,
 ) : AudioPlayer {
     /** Pozycja z poprzedniej sesji — użyta raz przy pierwszym odtworzeniu przywróconego utworu. */
     private var pendingResumePositionMs = queuePreferences.getLong("positionMs", 0L).coerceAtLeast(0L)
@@ -89,6 +93,15 @@ class Media3AudioPlayer(
     private val prefetchCache = LinkedHashMap<String, Deferred<YouTubeResolution>>()
     private val prefetchLock = Any()
     private var released = false
+    /**
+     * Następny utwór dołożony do playlisty ExoPlayera: przechodzi do niego sam, bez ciszy.
+     * Zmieniane wyłącznie w wątku głównym, tak jak sam [player].
+     */
+    @Volatile private var upNext: UpNext? = null
+    /** Utwór, przy którym player zgłosił błąd z czekającym następnym — ten idzie już zwykłą drogą. */
+    @Volatile private var gaplessBlockedId: String? = null
+    @Volatile private var gaplessOn = true
+    private var upNextJob: Job? = null
     private var preloadJob: Job? = null
     private var loudnessScanJob: Job? = null
     private var loudnessSettingsJob: Job? = null
@@ -132,11 +145,18 @@ class Media3AudioPlayer(
             // strumień i pozycję jeszcze starego — taki skok przypisałby nowemu utworowi końcówkę
             // poprzedniego (podwójne scrobble z ListenBrainz, 27.10.2026).
             if (stateFlow.value.status == PlayerStatus.LOADING || stateFlow.value.status == PlayerStatus.IDLE) return
+            // Pozycja należy już do następnego utworu, a stan jeszcze do poprzedniego (patrz onMediaItemTransition).
+            if (reason == Player.DISCONTINUITY_REASON_AUTO_TRANSITION) return
             val position = newPosition.positionMs.coerceAtLeast(0)
             stateFlow.update { it.copy(positionMs = position) }
             savePlayingPosition(position)
         }
+        override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
+            if (reason == Player.MEDIA_ITEM_TRANSITION_REASON_AUTO) onAutoTransition(mediaItem?.mediaId)
+        }
         override fun onPlayerError(error: PlaybackException) {
+            upNext?.let { gaplessBlockedId = it.track.id }
+            dropUpNext()
             // musi pójść PRZED odczytem retryingAfterError — inaczej opóźnione zerowanie ze
             // stabilityJob (zaplanowane, gdy dźwięk na chwilę ruszył) mogło wskoczyć między
             // start błędu a ten odczyt i zresetować flagę tuż przed jej użyciem
@@ -200,6 +220,18 @@ class Media3AudioPlayer(
                 wakeLock.release()
             }
         }
+        // Kolejka zmieniła następny utwór (przeciągnięcie, „odtwórz jako następny”, tasowanie,
+        // dołożenie podobnych) albo włączono wyłącznik: czekający utwór trzeba podmienić lub zdjąć.
+        upNextJob = scope.launch {
+            combine(
+                stateFlow.map { it.queue.getOrNull(it.currentIndex + 1)?.id to (it.status == PlayerStatus.PLAYING) }.distinctUntilChanged(),
+                gaplessAllowed.distinctUntilChanged(),
+            ) { (nextId, playing), allowed -> Triple(nextId, playing, allowed) }.collect { (nextId, playing, allowed) ->
+                gaplessOn = allowed
+                withContext(Dispatchers.Main) { if (!allowed || upNext?.track?.id != nextId) dropUpNext() }
+                if (playing && nextId != null) preloadNextTrack()
+            }
+        }
         // jedyne źródło prawdy o LOADING/PLAYING/PAUSED: reaguje zarówno na eventy playera jak i na
         // prawdziwy stan buforowania z serwisu, niezależnie od kolejności ich napłynięcia.
         // MediaController wymaga wywołań z głównego wątku — stąd Dispatchers.Main tutaj.
@@ -242,6 +274,8 @@ class Media3AudioPlayer(
         stopTicker()
         cancelStabilityJob()
         preloadJob?.cancel()
+        upNextJob?.cancel()
+        upNext = null
         loudnessScanJob?.cancel()
         loudnessSettingsJob?.cancel()
         currentStreamUrl = null
@@ -264,6 +298,9 @@ class Media3AudioPlayer(
     /** Dopasowuje stateFlow do aktualnego ExoPlayera (po reconnect / cold start z żywą sesją). */
     private fun syncFromPlayer() {
         if (released) return
+        // Utwór dołożony przez poprzedni wrapper: nie mamy jego danych, a player przeszedłby do niego sam.
+        val following = player.currentMediaItemIndex + 1
+        if (upNext == null && player.mediaItemCount > following) player.removeMediaItems(following, player.mediaItemCount)
         val mediaId = player.currentMediaItem?.mediaId?.takeIf { it.isNotBlank() }
         val position = player.currentPosition.coerceAtLeast(0)
         val state = stateFlow.value
@@ -469,14 +506,105 @@ class Media3AudioPlayer(
         if (!settingsStore.settings.value.prefetchEnabled) return
         val state = stateFlow.value
         val next = state.queue.getOrNull(state.currentIndex + 1) ?: return
+        val current = state.currentTrack ?: return
+        if (upNext?.track?.id == next.id) return
+        val generation = synchronized(loadLock) { playbackGeneration }
         preloadJob?.cancel()
         preloadJob = scope.launch(Dispatchers.IO) {
             prefetch(listOf(next))
             val pending = synchronized(prefetchLock) { prefetchCache[next.id] } ?: return@launch
             val resolution = runCatching { pending.await() }.getOrNull() ?: return@launch
             preloadStreamStart(next, resolution.stream.url.use { it })
+            withContext(Dispatchers.Main) { armUpNext(UpNext(next, resolution, current.id, generation)) }
         }
     }
+
+    private class UpNext(val track: Track, val resolution: YouTubeResolution, val afterTrackId: String, val generation: Long)
+
+    /**
+     * Dokłada następny utwór do playlisty ExoPlayera, który przygotowuje go zawczasu i gra zaraz po
+     * bieżącym. Przy jednym elemencie w playliście przejście (koniec → nowy strumień → bufor) dawało
+     * ~0,3 s ciszy nawet z początkiem w cache'u (290/305/313 ms, zmierzone 24.12.2026).
+     */
+    private fun armUpNext(candidate: UpNext) {
+        if (released || !gaplessOn || awaitingStream || upNext != null || candidate.track.id == gaplessBlockedId) return
+        val state = stateFlow.value
+        if (!isCurrentLoad(candidate.generation, candidate.afterTrackId)) return
+        if (state.queue.getOrNull(state.currentIndex + 1)?.id != candidate.track.id) return
+        // Długi utwór wraca do miejsca przerwania — to potrafi tylko zwykły start z pozycją.
+        if (longTrackPositions.positionFor(candidate.track) != null) return
+        if (player.mediaItemCount != 1 || player.playbackState == Player.STATE_IDLE || player.playbackState == Player.STATE_ENDED) return
+        upNext = candidate
+        player.addMediaItem(mediaItem(candidate.track, candidate.resolution.stream.url.use { it }))
+        logger.info("Media3Player", "up_next_armed", "Następny utwór czeka w playerze", fields = mapOf("track" to candidate.track.title))
+    }
+
+    private fun dropUpNext() {
+        if (upNext == null) return
+        upNext = null
+        val following = player.currentMediaItemIndex + 1
+        if (player.mediaItemCount > following) player.removeMediaItems(following, player.mediaItemCount)
+    }
+
+    /** Player sam przeszedł do [upNext] — dźwięk już leci, zostaje dogonić stan kolejki. */
+    private fun onAutoTransition(mediaId: String?) {
+        val started = upNext ?: return
+        upNext = null
+        if (started.track.id != mediaId) return
+        val previous = stateFlow.value.currentTrack
+        val accepted = synchronized(loadLock) {
+            val state = stateFlow.value
+            val next = state.currentIndex + 1
+            // Użytkownik zdążył przełączyć utwór albo zmienić kolejkę: rządzi tamta zmiana.
+            val valid = started.generation == playbackGeneration && state.currentTrack?.id == started.afterTrackId &&
+                state.queue.getOrNull(next)?.id == started.track.id
+            if (valid) {
+                playbackGeneration++
+                // Stary ticker mógłby wpisać nowemu utworowi pozycję poprzedniego (patrz startTicker).
+                stopTicker()
+                stateFlow.update {
+                    it.copy(
+                        currentIndex = next,
+                        positionMs = 0,
+                        errorMessage = null,
+                        streamBitrate = started.resolution.stream.bitrate,
+                        streamCodec = started.resolution.stream.codec,
+                    ).withResolvedDuration(started.track.id, started.resolution.match.candidate.durationMs)
+                }
+            }
+            valid
+        }
+        if (!accepted) {
+            logger.info("Media3Player", "gapless_rejected", "Kolejka zmieniła się w chwili przejścia")
+            // Zmiana kolejki bez zmiany utworu: gra już stary następny, więc startujemy właściwy.
+            if (synchronized(loadLock) { started.generation == playbackGeneration }) {
+                player.pause()
+                scope.launch { advanceAfterEnd() }
+            }
+            return
+        }
+        synchronized(prefetchLock) { prefetchCache.remove(started.track.id) }
+        if (player.currentMediaItemIndex > 0) player.removeMediaItems(0, player.currentMediaItemIndex)
+        previous?.let(longTrackPositions::forget)
+        saveQueue()
+        savePosition(0)
+        logger.info("Media3Player", "gapless_transition", "Przejście bez przerwy", fields = mapOf("track" to started.track.title))
+        if (player.isPlaying) startTicker()
+        refreshPlayingState()
+        val stream = started.resolution.stream
+        val url = stream.url.use { it }
+        currentStreamUrl = url
+        currentStreamContentLength = stream.contentLength ?: 0L
+        currentStreamDurationMs = stateFlow.value.durationMs.takeIf { it > 0L } ?: started.resolution.match.candidate.durationMs ?: 0L
+        preloadNextTrack()
+        startLoudnessScan(started.track, url, currentStreamDurationMs, currentStreamContentLength)
+    }
+
+    private fun mediaItem(track: Track, url: String): MediaItem = MediaItem.Builder()
+        .setMediaId(track.id)
+        .setUri(url)
+        .setMediaMetadata(NotificationArtwork.metadata(track, settingsStore.settings.value.loadCovers))
+        .build()
 
     /**
      * Wczytuje początek strumienia do cache'u ExoPlayera. Sam prefetch adresu nie wystarczał:
@@ -623,11 +751,8 @@ class Media3AudioPlayer(
             ).withResolvedDuration(track.id, resolution.match.candidate.durationMs) }
             withContext(Dispatchers.Main) {
                 if (!isCurrentLoad(generation, track.id)) return@withContext
-                val item = MediaItem.Builder()
-                    .setMediaId(track.id)
-                    .setUri(url)
-                    .setMediaMetadata(NotificationArtwork.metadata(track, settingsStore.settings.value.loadCovers))
-                    .build()
+                val item = mediaItem(track, url)
+                upNext = null
                 // Pozycja w setMediaItem, nie seekTo po prepare: MediaController odrzuca seekTo bez
                 // słowa, dopóki sesja nie potwierdzi COMMAND_SEEK_IN_CURRENT_MEDIA_ITEM dla nowego
                 // itemu — wznowienie po restarcie zaczynało od 0:00 (27.10.2026).
@@ -691,6 +816,7 @@ class Media3AudioPlayer(
     /** Podmienia tylko metadane bieżącego itemu — strumień zostaje, chip w pasku już się zmienia. */
     private fun publishSessionMetadata(track: Track) {
         val metadata = NotificationArtwork.metadata(track, settingsStore.settings.value.loadCovers)
+        dropUpNext()
         if (player.mediaItemCount > 0) {
             val index = player.currentMediaItemIndex.coerceAtLeast(0)
             val current = player.getMediaItemAt(index)
@@ -755,6 +881,9 @@ class Media3AudioPlayer(
 
     override suspend fun reloadTrack(trackId: String) {
         synchronized(prefetchLock) { prefetchCache.remove(trackId) }?.cancel()
+        // Czekał strumień poprzedniej wersji.
+        val rearm = withContext(Dispatchers.Main) { (upNext?.track?.id == trackId).also { if (it) dropUpNext() } }
+        if (rearm) preloadNextTrack()
         val state = stateFlow.value
         // IDLE = nic nie jest wczytane, najbliższe play() i tak rozwiąże strumień od nowa.
         if (state.currentTrack?.id != trackId || state.status == PlayerStatus.IDLE) return
@@ -836,10 +965,13 @@ class Media3AudioPlayer(
         ticker = scope.launch {
             while (isActive) {
                 delay(500)
-                val position = withContext(Dispatchers.Main) { player.currentPosition }
-                // Zapis tylko jeśli w trakcie oczekiwania nie wystartował nowszy ticker.
-                if (generation != tickerGeneration) return@launch
-                stateFlow.update { it.copy(positionMs = position.coerceAtLeast(0)) }
+                // Odczyt i zapis w jednym kroku wątku głównego: przejście bez przerwy też dzieje się
+                // tam, więc nie wciśnie się między nie i nie dostanie pozycji poprzedniego utworu.
+                val position = withContext(Dispatchers.Main) {
+                    // Zapis tylko jeśli w trakcie oczekiwania nie wystartował nowszy ticker.
+                    if (generation != tickerGeneration) return@withContext null
+                    player.currentPosition.also { read -> stateFlow.update { it.copy(positionMs = read.coerceAtLeast(0)) } }
+                } ?: return@launch
                 val now = System.currentTimeMillis()
                 if (now - lastPositionSaveMs > 5_000) { lastPositionSaveMs = now; savePlayingPosition(position) }
             }

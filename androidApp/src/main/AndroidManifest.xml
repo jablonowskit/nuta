@@ -18,6 +18,9 @@
         android:label="Nuta"
         android:supportsRtl="true"
         android:theme="@style/Theme.Nuta">
+        <meta-data
+            android:name="com.google.android.gms.car.application"
+            android:resource="@xml/automotive_app_desc" />
         <!-- configChanges: obrót ekranu nie może odtwarzać Activity od nowa — stan UI (tekst
              i wyniki wyszukiwania, zakładka, otwarta playlista) siedzi w remember{} i przepadał.
              Compose sam przerysowuje układ po zmianie konfiguracji. -->
@@ -38,7 +41,10 @@
             android:foregroundServiceType="mediaPlayback"
             android:exported="true">
             <intent-filter>
+                <action android:name="androidx.media3.session.MediaLibraryService" />
                 <action android:name="androidx.media3.session.MediaSessionService" />
+                <!-- Android Auto łączy się starszym interfejsem przeglądarki multimediów -->
+                <action android:name="android.media.browse.MediaBrowserService" />
             </intent-filter>
         </service>
     </application>

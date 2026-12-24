@@ -52,7 +52,7 @@ Media3 + systemowy WebView); desktop używa `mpv` przez JSON IPC i jest odłożo
   abstrakcje odtwarzania, klienci Spotify/ListenBrainz/MusicBrainz, scrobbler,
   wspólny resolver YouTube (`InnerTubeResolver`) i desktopowy player (`MpvAudioPlayer`).
 - `:androidApp` — warstwa androidowa: `Media3AudioPlayer`, `PlaybackService`
-  (MediaSessionService), `androidYouTubeResolver` (wspólny resolver
+  (MediaLibraryService, także Android Auto), `androidYouTubeResolver` (wspólny resolver
   z wyborem jakości zależnym od sieci), `YtEjsSolver`,
   `LoudnessAudioProcessor`.
 

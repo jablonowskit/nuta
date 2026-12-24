@@ -42,7 +42,7 @@ Priorytetem jest **Android** (decyzja z 2026-07-18, szczegóły w
 
 | Platforma | Stan |
 |---|---|
-| **Android** | Realne logowanie Spotify (WebView), prawdziwe repozytorium Spotify, odtwarzanie przez Media3/ExoPlayer z `MediaSessionService` (tło + ekran blokady). minSdk 26, target/compileSdk 36. |
+| **Android** | Realne logowanie Spotify (WebView), prawdziwe repozytorium Spotify, odtwarzanie przez Media3/ExoPlayer z `MediaLibraryService` (tło, ekran blokady, Android Auto). minSdk 26, target/compileSdk 36. |
 | **Windows** | Paczka EXE z CI. Logowanie Spotify przez natywny helper WebView2 (`native/spotify-login`), bo osadzony JCEF był odrzucany przez challenge Spotify. |
 | **Linux** | Aplikacja Compose Desktop + `mpv` przez IPC; testy GUI w Dockerze przez noVNC. Job CI dla Linuksa jest tymczasowo wyłączony. |
 | **macOS** | Planowany, jeszcze nierozpoczęty. |

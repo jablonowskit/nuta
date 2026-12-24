@@ -3,6 +3,7 @@ package app.nuta.android
 import app.nuta.update.AppUpdater
 import android.content.ComponentName
 import android.content.Context
+import android.content.SharedPreferences
 import android.net.ConnectivityManager
 import android.net.Network
 import android.net.NetworkCapabilities
@@ -13,6 +14,7 @@ import androidx.media3.session.MediaController
 import androidx.media3.session.SessionToken
 import app.nuta.core.logging.LogLevel
 import app.nuta.core.logging.MemoryLogger
+import app.nuta.core.security.SecretValue
 import app.nuta.listenbrainz.ListenBrainzRepository
 import app.nuta.listenbrainz.ListenBrainzScrobbler
 import app.nuta.listenbrainz.PendingListens
@@ -20,13 +22,23 @@ import app.nuta.musicbrainz.MusicBrainzRepository
 import app.nuta.domain.SpotifyRepository
 import app.nuta.offline.OfflineFirstMediaService
 import app.nuta.offline.OfflineLibrary
+import app.nuta.player.CarLibrary
 import app.nuta.player.QueueContinuation
 import app.nuta.player.SleepTimer
+import app.nuta.player.SleepTimerState
+import app.nuta.resources.Res
+import app.nuta.resources.nav_home
+import app.nuta.resources.nav_liked
+import app.nuta.resources.nav_playlists
+import app.nuta.resources.offline_title
+import app.nuta.settings.DataSource
+import app.nuta.spotify.SpotifyWebToken
 import app.nuta.ui.initPlatformBrowser
 import app.nuta.youtube.SourceSelectingMediaService
 import app.nuta.youtube.TrackVersions
 import app.nuta.youtube.VideoMatchCache
 import app.nuta.youtube.YouTubeMediaService
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -36,8 +48,14 @@ import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.asSharedFlow
+import kotlinx.coroutines.flow.filterNotNull
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeout
+import org.jetbrains.compose.resources.getString
 import java.io.File
 import java.time.Instant
 
@@ -70,6 +88,8 @@ object AppServices {
     lateinit var offlineLibrary: OfflineLibrary
         private set
     lateinit var trackVersions: TrackVersions
+        private set
+    lateinit var carLibrary: CarLibrary
         private set
     /** Jedna na proces: scrobbler powstaje od nowa przy każdym połączeniu z usługą. */
     private lateinit var pendingListens: PendingListens
@@ -141,6 +161,23 @@ object AppServices {
         queueContinuation = QueueContinuation(playbackSettings, { repository ?: listenBrainzRepository }, logger).also {
             it.attach(audioPlayer, scope)
         }
+        val spotifySession = context.getSharedPreferences("spotify-session", Context.MODE_PRIVATE)
+        val spotifyCache = context.getSharedPreferences("spotify-playlists-cache", Context.MODE_PRIVATE)
+        carLibrary = CarLibrary(
+            repository = {
+                if (playbackSettings.settings.value.dataSource == DataSource.LISTENBRAINZ) listenBrainzRepository
+                else SpotifyAndroidRepository(carSpotifyToken(spotifySession), logger, spotifyCache)
+            },
+            downloaded = { offlineLibrary.state.value.saved.map { it.track } },
+            folderTitle = { id ->
+                getString(when (id) {
+                    CarLibrary.PlaylistsId -> Res.string.nav_playlists
+                    CarLibrary.LikedId -> Res.string.nav_liked
+                    CarLibrary.DownloadedId -> Res.string.offline_title
+                    else -> Res.string.nav_home
+                })
+            },
+        )
         registerNetworkCallback(context.applicationContext)
         connectController(context.applicationContext, attempt = 0)
     }
@@ -172,6 +209,32 @@ object AppServices {
         playerConnectFailed.value = false
         logger.info("Playback", "retry_connect", "Ponawiam połączenie z usługą odtwarzania")
         scheduleReconnect(ctx, attempt = 0)
+    }
+
+    /** Samochód uruchamia samą usługę, bez MainActivity, która normalnie pilnuje sesji Spotify. */
+    private suspend fun carSpotifyToken(preferences: SharedPreferences): SpotifyWebToken? {
+        val saved = preferences.getString("accessToken", null)
+        val expiresAt = preferences.getLong("expiresAt", 0L)
+        if (!saved.isNullOrBlank() && expiresAt > System.currentTimeMillis() + SpotifyAndroidRepository.TokenExpiryMarginMs) {
+            return SpotifyWebToken(SecretValue.of(saved), expiresAt)
+        }
+        return try {
+            fetchSpotifyToken(logger).also { token ->
+                token.value.use { preferences.edit().putString("accessToken", it).putLong("expiresAt", token.expiresAtMs).apply() }
+            }
+        } catch (error: CancellationException) {
+            throw error
+        } catch (error: Exception) {
+            logger.warn("SpotifySession", "car_session_failed", "Brak sesji Spotify dla samochodu", fields = mapOf("reason" to (error::class.simpleName ?: "unknown")))
+            null
+        }
+    }
+
+    /** Player do żądań z samochodu; łączy się ponownie, gdy aplikację wcześniej zamknięto. */
+    suspend fun awaitPlayer(): Media3AudioPlayer {
+        audioPlayer.value?.let { return it }
+        withContext(Dispatchers.Main) { retryConnect() }
+        return withTimeout(PLAYER_WAIT_MS) { audioPlayer.filterNotNull().first() }
     }
 
     fun notifySpotifySessionInvalid() {
@@ -223,6 +286,7 @@ object AppServices {
                         PlaybackWakeLock(context),
                         offlineLibrary,
                         isOnline = { isOnline(unmeteredOnly = false) },
+                        gaplessAllowed = sleepTimer.state.map { it != SleepTimerState.EndOfTrack },
                     )
                     audioPlayer.value = player
                     connecting = false
@@ -287,6 +351,7 @@ object AppServices {
             .onFailure { logger.warn("Playback", "network_callback_failed", "Nie zarejestrowano NetworkCallback", fields = mapOf("reason" to (it.message ?: "unknown"))) }
     }
 
+    private const val PLAYER_WAIT_MS = 10_000L
     private const val NETWORK_SETTLE_MS = 2_000L
     private const val MAX_CONNECT_ATTEMPTS = 5
     private const val CONNECT_RETRY_BASE_MS = 500L

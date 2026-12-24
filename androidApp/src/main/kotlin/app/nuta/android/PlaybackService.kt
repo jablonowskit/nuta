@@ -36,7 +36,8 @@ import androidx.media3.session.CacheBitmapLoader
 import androidx.media3.exoplayer.analytics.AnalyticsListener
 import androidx.media3.session.CommandButton
 import androidx.media3.session.MediaSession
-import androidx.media3.session.MediaSessionService
+import androidx.media3.session.MediaLibraryService
+import androidx.media3.session.MediaLibraryService.MediaLibrarySession
 import androidx.media3.session.SessionCommand
 import androidx.media3.session.SessionResult
 import app.nuta.settings.BufferSize
@@ -44,9 +45,14 @@ import app.nuta.youtube.InnerTubeResolver
 import com.google.common.util.concurrent.Futures
 import com.google.common.util.concurrent.ListenableFuture
 import java.io.File
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
 
-class PlaybackService : MediaSessionService() {
-    private var mediaSession: MediaSession? = null
+class PlaybackService : MediaLibraryService() {
+    private var mediaSession: MediaLibrarySession? = null
+    private val carScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     private var streamCache: SimpleCache? = null
     /** Kiedy ExoPlayer spauzował przez odłączenie słuchawek (0 = nie z tego powodu). */
     private var pausedByNoisyAtMs = 0L
@@ -140,34 +146,34 @@ class PlaybackService : MediaSessionService() {
             Intent(this, MainActivity::class.java).setFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_NEW_TASK),
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
         )
-        mediaSession = MediaSession.Builder(this, QueueAwarePlayer(player))
+        val callback = object : CarLibraryCallback(carScope, AppServices.carLibrary) {
+            override fun onConnect(session: MediaSession, controller: MediaSession.ControllerInfo): MediaSession.ConnectionResult =
+                MediaSession.ConnectionResult.AcceptedResultBuilder(session)
+                    .setAvailableSessionCommands(
+                        sessionCommandsFor(session, controller).buildUpon()
+                            .add(SessionCommand(COMMAND_SEEK_BACK_10, Bundle.EMPTY))
+                            .add(SessionCommand(COMMAND_SEEK_FORWARD_10, Bundle.EMPTY))
+                            .build(),
+                    )
+                    .build()
+
+            override fun onCustomCommand(
+                session: MediaSession,
+                controller: MediaSession.ControllerInfo,
+                customCommand: SessionCommand,
+                args: Bundle,
+            ): ListenableFuture<SessionResult> {
+                when (customCommand.customAction) {
+                    COMMAND_SEEK_BACK_10 -> session.player.seekBack()
+                    COMMAND_SEEK_FORWARD_10 -> session.player.seekForward()
+                    else -> return Futures.immediateFuture(SessionResult(SessionResult.RESULT_ERROR_NOT_SUPPORTED))
+                }
+                return Futures.immediateFuture(SessionResult(SessionResult.RESULT_SUCCESS))
+            }
+        }
+        mediaSession = MediaLibrarySession.Builder(this, QueueAwarePlayer(player), callback)
             .setBitmapLoader(CacheBitmapLoader(DataSourceBitmapLoader(this)))
             .setSessionActivity(openAppIntent)
-            .setCallback(object : MediaSession.Callback {
-                override fun onConnect(session: MediaSession, controller: MediaSession.ControllerInfo): MediaSession.ConnectionResult =
-                    MediaSession.ConnectionResult.AcceptedResultBuilder(session)
-                        .setAvailableSessionCommands(
-                            MediaSession.ConnectionResult.DEFAULT_SESSION_COMMANDS.buildUpon()
-                                .add(SessionCommand(COMMAND_SEEK_BACK_10, Bundle.EMPTY))
-                                .add(SessionCommand(COMMAND_SEEK_FORWARD_10, Bundle.EMPTY))
-                                .build(),
-                        )
-                        .build()
-
-                override fun onCustomCommand(
-                    session: MediaSession,
-                    controller: MediaSession.ControllerInfo,
-                    customCommand: SessionCommand,
-                    args: Bundle,
-                ): ListenableFuture<SessionResult> {
-                    when (customCommand.customAction) {
-                        COMMAND_SEEK_BACK_10 -> session.player.seekBack()
-                        COMMAND_SEEK_FORWARD_10 -> session.player.seekForward()
-                        else -> return Futures.immediateFuture(SessionResult(SessionResult.RESULT_ERROR_NOT_SUPPORTED))
-                    }
-                    return Futures.immediateFuture(SessionResult(SessionResult.RESULT_SUCCESS))
-                }
-            })
             .build()
         mediaSession?.setMediaButtonPreferences(listOf(seekBackButton, seekForwardButton))
     }
@@ -319,7 +325,7 @@ class PlaybackService : MediaSessionService() {
         }
     }
 
-    override fun onGetSession(controllerInfo: MediaSession.ControllerInfo): MediaSession? = mediaSession
+    override fun onGetSession(controllerInfo: MediaSession.ControllerInfo): MediaLibrarySession? = mediaSession
 
     /**
      * Wpina [LoudnessAudioProcessor] w łańcuch audio ExoPlayera.
@@ -392,6 +398,7 @@ class PlaybackService : MediaSessionService() {
     }
 
     override fun onDestroy() {
+        carScope.cancel()
         PlaybackQueueBridge.cachingDataSourceFactory = null
         PlaybackQueueBridge.loudnessProcessor = null
         deviceCallback?.let { getSystemService(AudioManager::class.java)?.unregisterAudioDeviceCallback(it) }
