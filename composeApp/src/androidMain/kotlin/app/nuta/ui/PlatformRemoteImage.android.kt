@@ -33,15 +33,7 @@ actual fun rememberCoverColor(url: String?): Color? {
 private fun averageColor(bitmap: android.graphics.Bitmap): Color? {
     val pixels = IntArray(bitmap.width * bitmap.height)
     bitmap.getPixels(pixels, 0, bitmap.width, 0, 0, bitmap.width, bitmap.height)
-    var r = 0L; var g = 0L; var b = 0L; var n = 0
-    for (p in pixels) {
-        val pr = (p shr 16) and 0xFF; val pg = (p shr 8) and 0xFF; val pb = p and 0xFF
-        val luma = (299 * pr + 587 * pg + 114 * pb) / 1000
-        if (luma < 20 || luma > 235) continue
-        r += pr; g += pg; b += pb; n++
-    }
-    if (n == 0) return null
-    return Color((r / n).toInt(), (g / n).toInt(), (b / n).toInt())
+    return averageCoverColor(pixels)
 }
 
 @Composable

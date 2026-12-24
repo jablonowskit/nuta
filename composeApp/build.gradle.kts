@@ -91,6 +91,10 @@ kotlin {
             dependencies {
                 implementation(compose.desktop.currentOs)
                 implementation(libs.compose.webview)
+                implementation(libs.coil.compose)
+                implementation(libs.coil.network.okhttp)
+                // Coil potrzebuje Dispatchers.Main, którego na desktopie nie ma bez tej biblioteki
+                implementation(libs.coroutines.swing)
             }
         }
         val desktopTest by getting {
