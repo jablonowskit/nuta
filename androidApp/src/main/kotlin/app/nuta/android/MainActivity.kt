@@ -23,7 +23,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import app.nuta.AppContainer
-import app.nuta.data.fake.FakeSpotifyRepository
 import app.nuta.domain.DataSourceSelectingRepository
 import app.nuta.core.security.SecretValue
 import app.nuta.resources.Res
@@ -31,8 +30,11 @@ import app.nuta.resources.playback_connect_failed
 import app.nuta.resources.retry
 import app.nuta.settings.DataSource
 import app.nuta.spotify.SpotifyWebToken
+import app.nuta.spotify.restoreSpotifySession
 import app.nuta.ui.NutaApp
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.withTimeoutOrNull
 import org.jetbrains.compose.resources.stringResource
 
 class MainActivity : ComponentActivity() {
@@ -76,8 +78,49 @@ class MainActivity : ComponentActivity() {
             }
             val settings by playbackSettings.settings.collectAsState()
             var token by remember { mutableStateOf(restoredToken) }
+            // Ekran logowania dopiero, gdy Spotify odrzuci zapamiętaną sesję. Wcześniej wystarczał
+            // wygasły token (ważny godzinę), więc start bez sieci więził na logowaniu, bez dostępu
+            // do pobranych utworów.
+            var loginRequired by remember { mutableStateOf(false) }
+            var startupPending by remember { mutableStateOf(settings.dataSource == DataSource.SPOTIFY && restoredToken == null) }
+            var refreshedAtMs by remember { mutableStateOf(0L) }
+            val storeToken: (SpotifyWebToken) -> Unit = { session ->
+                session.value.use { value ->
+                    preferences.edit().putString("accessToken", value).putLong("expiresAt", session.expiresAtMs).apply()
+                }
+                refreshedAtMs = System.currentTimeMillis()
+                loginRequired = false
+                token = session
+            }
+            LaunchedEffect(Unit) { delay(StartupWaitMs); startupPending = false }
+            LaunchedEffect(token == null, settings.dataSource, loginRequired) {
+                if (settings.dataSource != DataSource.SPOTIFY || token != null || loginRequired) return@LaunchedEffect
+                val restored = restoreSpotifySession(
+                    fetch = { fetchSpotifyToken(logger) },
+                    onUnavailable = { error ->
+                        startupPending = false
+                        logger.warn("SpotifySession", "session_restore_postponed", "Nie udało się odtworzyć sesji Spotify — ponowię", fields = mapOf("reason" to (error::class.simpleName ?: "unknown")))
+                    },
+                    awaitRetry = { maxWaitMs ->
+                        withTimeoutOrNull(maxWaitMs) { AppServices.networkResumed.first() }
+                        // sygnał sieci przychodzi, zanim stanie się ona domyślną
+                        delay(NetworkSettleMs)
+                    },
+                )
+                if (restored != null) {
+                    logger.info("SpotifySession", "session_restored", "Odtworzono sesję Spotify bez logowania")
+                    storeToken(restored)
+                } else {
+                    logger.info("SpotifySession", "login_required", "Spotify odrzuciło zapamiętaną sesję — logowanie")
+                    loginRequired = true
+                }
+                startupPending = false
+            }
             LaunchedEffect(Unit) {
                 AppServices.spotifySessionInvalid.collect {
+                    if (token == null) return@collect
+                    // Świeżo pobrany token też odrzucony: ciche odświeżanie kręciłoby się w kółko.
+                    if (System.currentTimeMillis() - refreshedAtMs < FreshTokenMs) loginRequired = true
                     preferences.edit().remove("accessToken").remove("expiresAt").apply()
                     token = null
                 }
@@ -94,10 +137,7 @@ class MainActivity : ComponentActivity() {
                     delay(waitMs)
                     val refreshed = runCatching { fetchSpotifyToken(logger) }.getOrNull()
                     if (refreshed != null) {
-                        refreshed.value.use { value ->
-                            preferences.edit().putString("accessToken", value).putLong("expiresAt", refreshed.expiresAtMs).apply()
-                        }
-                        token = refreshed
+                        storeToken(refreshed)
                         logger.info("SpotifySession", "token_refresh_ok", "Odświeżono token Spotify z cookies")
                         return@LaunchedEffect
                     }
@@ -109,20 +149,18 @@ class MainActivity : ComponentActivity() {
                     }
                     preferences.edit().remove("accessToken").remove("expiresAt").apply()
                     token = null
-                    logger.warn("SpotifySession", "token_refresh_failed", "Cichy refresh Spotify nieudany — logowanie")
+                    logger.warn("SpotifySession", "token_refresh_failed", "Cichy refresh Spotify nieudany — odtwarzam sesję")
                     return@LaunchedEffect
                 }
             }
-            if (settings.dataSource == DataSource.SPOTIFY && token == null) {
+            if (settings.dataSource == DataSource.SPOTIFY && token == null && startupPending) {
+                Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
+            } else if (settings.dataSource == DataSource.SPOTIFY && token == null && loginRequired) {
                 SpotifyAndroidLogin(
                     logger = logger,
-                    onSessionDetected = { session ->
-                        session.value.use { value ->
-                            preferences.edit().putString("accessToken", value).putLong("expiresAt", session.expiresAtMs).apply()
-                        }
-                        token = session
-                    },
+                    onSessionDetected = storeToken,
                     onBackToListenBrainz = {
+                        loginRequired = false
                         playbackSettings.update { it.copy(dataSource = DataSource.LISTENBRAINZ) }
                     },
                 )
@@ -131,14 +169,12 @@ class MainActivity : ComponentActivity() {
                 val repository = remember(activeToken) {
                     DataSourceSelectingRepository(
                         playbackSettings,
-                        activeToken?.let {
-                            SpotifyAndroidRepository(
-                                it,
-                                logger,
-                                getSharedPreferences("spotify-playlists-cache", MODE_PRIVATE),
-                                onSessionInvalid = { AppServices.notifySpotifySessionInvalid() },
-                            )
-                        } ?: FakeSpotifyRepository(logger),
+                        SpotifyAndroidRepository(
+                            activeToken,
+                            logger,
+                            getSharedPreferences("spotify-playlists-cache", MODE_PRIVATE),
+                            onSessionInvalid = { AppServices.notifySpotifySessionInvalid() },
+                        ),
                         AppServices.listenBrainzRepository,
                     )
                 }
@@ -176,5 +212,9 @@ class MainActivity : ComponentActivity() {
     private companion object {
         const val TokenRefreshLeadMs = 5 * 60_000L
         const val TokenRefreshRetryMs = 3 * 60_000L
+        /** Najdłużej tyle kręci się kółko na starcie; potem aplikacja otwiera się bez sesji. */
+        const val StartupWaitMs = 5_000L
+        const val NetworkSettleMs = 2_000L
+        const val FreshTokenMs = 60_000L
     }
 }

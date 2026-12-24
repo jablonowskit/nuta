@@ -33,6 +33,7 @@ import androidx.media3.exoplayer.audio.AudioSink
 import androidx.media3.exoplayer.audio.DefaultAudioSink
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import androidx.media3.session.CacheBitmapLoader
+import androidx.media3.exoplayer.analytics.AnalyticsListener
 import androidx.media3.session.CommandButton
 import androidx.media3.session.MediaSession
 import androidx.media3.session.MediaSessionService
@@ -112,6 +113,7 @@ class PlaybackService : MediaSessionService() {
                 } else 0L
             }
         })
+        player.addAnalyticsListener(TrackGapMeter())
         registerHeadsetReconnect(player)
         // Normalizacja głośności siedzi teraz w łańcuchu audio (LoudnessAudioProcessor wpięty
         // przez loudnessAwareRenderersFactory), a nie w systemowym efekcie audio — procesor sam
@@ -250,6 +252,38 @@ class PlaybackService : MediaSessionService() {
         }
 
         override fun createDataSource(): DataSource = delegate.createDataSource()
+    }
+
+    /**
+     * Mierzy ciszę między utworami: od końca dźwięku poprzedniego do chwili, gdy głośnik faktycznie
+     * zaczyna grać następny. Od tego zależy, czy warto robić pełny gapless (docs/POMYSLY.md).
+     */
+    private class TrackGapMeter : AnalyticsListener {
+        private var endedAtMs = 0L
+        private var readyAtMs = 0L
+
+        override fun onPlaybackStateChanged(eventTime: AnalyticsListener.EventTime, state: Int) {
+            when (state) {
+                Player.STATE_ENDED -> { endedAtMs = System.currentTimeMillis(); readyAtMs = 0L }
+                Player.STATE_READY -> if (endedAtMs != 0L) readyAtMs = System.currentTimeMillis()
+            }
+        }
+
+        override fun onAudioPositionAdvancing(eventTime: AnalyticsListener.EventTime, playoutStartSystemTimeMs: Long) {
+            val endedAt = endedAtMs
+            endedAtMs = 0L
+            val gapMs = playoutStartSystemTimeMs - endedAt
+            // dłuższa przerwa to ponowne włączenie muzyki po końcu kolejki, nie przejście
+            if (endedAt == 0L || gapMs > MAX_GAP_MS) return
+            AppServices.logger.info("Playback", "track_gap", "Cisza między utworami", fields = mapOf(
+                "ms" to gapMs.toString(),
+                "readyAfterMs" to (readyAtMs - endedAt).toString(),
+            ))
+        }
+
+        private companion object {
+            const val MAX_GAP_MS = 30_000L
+        }
     }
 
     private class QueueAwarePlayer(player: Player) : ForwardingPlayer(player) {

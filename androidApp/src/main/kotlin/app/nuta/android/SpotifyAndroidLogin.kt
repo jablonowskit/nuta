@@ -11,9 +11,12 @@ import android.os.Looper
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.material.Button
 import androidx.compose.material.Text
 import androidx.compose.material.TextButton
@@ -29,6 +32,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import app.nuta.core.logging.NutaLogger
 import app.nuta.core.security.SecretValue
+import app.nuta.spotify.SpotifySessionRejectedException
 import app.nuta.spotify.SpotifyWebToken
 import java.net.HttpURLConnection
 import java.net.URLEncoder
@@ -75,9 +79,15 @@ fun SpotifyAndroidLogin(
         }
     }
 
-    Column(Modifier.fillMaxSize().background(Color(0xFF101418))) {
-        Row(Modifier.fillMaxWidth().background(Color(0xFF131A20)).padding(10.dp)) {
-            Text(status, color = Color.White, modifier = Modifier.weight(1f).padding(10.dp), maxLines = 2)
+    // safeDrawing: bez tego pasek z przyciskami wchodził pod pasek stanu telefonu (24.12.2026).
+    Column(Modifier.fillMaxSize().background(Color(0xFF101418)).windowInsetsPadding(WindowInsets.safeDrawing)) {
+        // Tekst nad przyciskami, nie obok — obok zostawało na niego za mało miejsca i był ucinany.
+        Text(
+            status,
+            color = Color.White,
+            modifier = Modifier.fillMaxWidth().background(Color(0xFF131A20)).padding(start = 20.dp, end = 20.dp, top = 12.dp),
+        )
+        Row(Modifier.fillMaxWidth().background(Color(0xFF131A20)).padding(horizontal = 20.dp, vertical = 8.dp)) {
             Button(onClick = connectSession, modifier = Modifier.padding(end = 4.dp)) {
                 Text("Połącz", maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
             }
@@ -135,7 +145,7 @@ fun SpotifyAndroidLogin(
 /** Cichy refresh z CookieManager — używane też z [MainActivity] 5 min przed wygaśnięciem. */
 internal suspend fun fetchSpotifyToken(logger: NutaLogger): SpotifyWebToken = withContext(Dispatchers.IO) {
     val cookies = android.webkit.CookieManager.getInstance().getCookie("https://open.spotify.com").orEmpty()
-    require(cookies.split(';').any { it.trim().startsWith("sp_dc=") }) { "Brak cookie sp_dc" }
+    if (cookies.split(';').none { it.trim().startsWith("sp_dc=") }) throw SpotifySessionRejectedException("Brak cookie sp_dc")
     logger.info("SpotifyAndroidLogin", "cookie_detected", "Wykryto cookie sesji Spotify")
 
     val serverTimeRoot = JSONObject(httpGet("https://open.spotify.com/api/server-time", cookies))
@@ -158,7 +168,7 @@ internal suspend fun fetchSpotifyToken(logger: NutaLogger): SpotifyWebToken = wi
     val response = JSONObject(httpGet("https://open.spotify.com/api/token?$query", cookies))
     val value = response.optString("accessToken")
     val expiresAt = response.optLong("accessTokenExpirationTimestampMs")
-    require(!response.optBoolean("isAnonymous", true)) { "Spotify zwrócił sesję anonimową" }
+    if (response.optBoolean("isAnonymous", false)) throw SpotifySessionRejectedException("Spotify zwrócił sesję anonimową")
     require(value.isNotBlank() && expiresAt > System.currentTimeMillis() + 60_000) { "Nieprawidłowy token Spotify" }
     logger.info("SpotifyAndroidLogin", "native_token_received", "Pobrano token Spotify natywnie")
     SpotifyWebToken(SecretValue.of(value), expiresAt)

@@ -25,7 +25,8 @@ import kotlinx.serialization.json.jsonPrimitive
 
 /** Android transport for the same private Spotify Web endpoints used on desktop. */
 class SpotifyAndroidRepository(
-    private val token: SpotifyWebToken,
+    /** `null` = sesja jeszcze nieodtworzona (np. start bez sieci): działa sam cache, a zapytania zgłaszają błąd. */
+    private val token: SpotifyWebToken?,
     private val logger: NutaLogger,
     private val cache: SharedPreferences,
     private val onSessionInvalid: () -> Unit = {},
@@ -252,8 +253,15 @@ class SpotifyAndroidRepository(
         ?.also { cachedUserId = it }
         ?: error("Nie udało się ustalić identyfikatora użytkownika Spotify")
 
+    private fun activeToken(): SpotifyWebToken {
+        // Inny tekst niż przy wygaśnięciu: App.kt po „Sesja Spotify wygasła” unieważnia sesję.
+        val active = checkNotNull(token) { "Brak połączenia ze Spotify. Nuta spróbuje ponownie, gdy wróci sieć." }
+        check(active.expiresAtMs > System.currentTimeMillis() + TokenExpiryMarginMs) { "Sesja Spotify wygasła. Zaloguj się ponownie." }
+        return active
+    }
+
     private suspend fun restRequest(method: String, url: String, body: String?): JsonElement {
-        check(token.expiresAtMs > System.currentTimeMillis() + TokenExpiryMarginMs) { "Sesja Spotify wygasła. Zaloguj się ponownie." }
+        val token = activeToken()
         return withContext(Dispatchers.IO) {
             val connection = URL(url).openConnection() as HttpURLConnection
             try {
@@ -286,7 +294,7 @@ class SpotifyAndroidRepository(
     }
 
     private suspend fun query(operation: String, hash: String, variables: JsonObject): JsonElement {
-        check(token.expiresAtMs > System.currentTimeMillis() + TokenExpiryMarginMs) { "Sesja Spotify wygasła. Zaloguj się ponownie." }
+        val token = activeToken()
         val body = JsonObject(mapOf(
             "variables" to variables,
             "operationName" to JsonPrimitive(operation),
