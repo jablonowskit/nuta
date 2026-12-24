@@ -88,6 +88,9 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.delay
 
+/** Przerwy między kolejnymi próbami wczytania Startu; null = ostatnia próba, dalej czeka na powrót sieci. */
+private val HomeRetryDelaysMs = listOf(3_000L, 10_000L, 30_000L, 60_000L, null)
+
 internal data class SearchViewState(
     val query: String = "",
     val result: SearchResult = SearchResult(emptyList(), emptyList()),
@@ -455,19 +458,26 @@ private fun NutaAppContent(container: AppContainer) {
             homeError = null
             homeLoading = !refreshing
             container.logger.info("Application", "app_started", "Uruchomiono Nuta")
-            runCatching { container.spotifyRepository.getPlaylists() }
-                .onSuccess { playlists = it }
-                .onFailure { error ->
-                    // Jak przy ulubionych/wyszukiwaniu: anulowanie LaunchedEffect przy zmianie
-                    // źródła/ekranu nie jest błędem sieci — inaczej w UI ląduje
-                    // „The coroutine scope left the composition" (zrzut 2026-10-03).
-                    if (error is CancellationException) throw error
-                    if (error.message?.contains("Sesja Spotify wygasła", ignoreCase = true) == true) {
-                        container.onSpotifySessionInvalid()
+            // Po nieudanym starcie (chwilowy brak sieci) próbujemy dalej sami, w tle: błąd z przyciskiem
+            // „Ponów” zostaje na ekranie do pierwszego sukcesu.
+            for (retryDelayMs in HomeRetryDelaysMs) {
+                var retry = false
+                runCatching { container.spotifyRepository.getPlaylists() }
+                    .onSuccess { playlists = it; homeError = null }
+                    .onFailure { error ->
+                        // Jak przy ulubionych/wyszukiwaniu: anulowanie LaunchedEffect przy zmianie
+                        // źródła/ekranu nie jest błędem sieci — inaczej w UI ląduje
+                        // „The coroutine scope left the composition" (zrzut 2026-10-03).
+                        if (error is CancellationException) throw error
+                        if (error.message?.contains("Sesja Spotify wygasła", ignoreCase = true) == true) {
+                            container.onSpotifySessionInvalid()
+                        } else retry = !refreshing
+                        if (!refreshing) homeError = error.message ?: errorUnknownLabel
                     }
-                    if (!refreshing) homeError = error.message ?: errorUnknownLabel
-                }
-            homeLoading = false
+                homeLoading = false
+                if (!retry || retryDelayMs == null) break
+                delay(retryDelayMs)
+            }
         }
 
         LaunchedEffect(destination, container.spotifyRepository, playbackSettings.dataSource, loadRetryGeneration) {
