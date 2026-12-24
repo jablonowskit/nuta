@@ -8,7 +8,7 @@ import kotlin.test.Test
 import kotlin.test.fail
 
 /**
- * Prawdziwy YouTube — tylko z `NUTA_LIVE_YOUTUBE=1` (codzienny workflow `youtube-canary`), zwykłe
+ * Prawdziwy YouTube — tylko z `NUTA_LIVE_YOUTUBE=1` (ręczny workflow `youtube-canary`), zwykłe
  * testy nie mogą zależeć od sieci. Pada dopiero, gdy nie zadziała żaden utwór.
  */
 class LiveYouTubeTest {

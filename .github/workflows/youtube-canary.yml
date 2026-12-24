@@ -1,9 +1,9 @@
 name: YouTube canary
 
-# Codziennie sprawdza na żywo, czy wspólny resolver YouTube nadal daje dźwięk. Nie wpływa na wydania.
+# Sprawdza na żywo, czy wspólny resolver YouTube nadal daje dźwięk. Nie wpływa na wydania.
+# Tylko ręcznie: YouTube odrzuca adresy serwerów GitHuba (LOGIN_REQUIRED, 2026-12-24), więc
+# codzienny przebieg zgłaszałby błędy niezwiązane z aplikacją. Miarodajny jest test lokalny.
 on:
-  schedule:
-    - cron: "17 5 * * *"
   workflow_dispatch:
 
 permissions:

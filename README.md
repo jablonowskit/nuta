@@ -175,9 +175,10 @@ uruchamia się przy każdym pushu i buduje:
 - **`build-android-apk`** — podpisany `:androidApp:assembleRelease`; artefakt
   `nuta-android-apk`. Wymaga sekretów keystore w GitHub Actions Secrets.
 
-Osobny workflow [`youtube-canary.yml`](.github/workflows/youtube-canary.yml) codziennie
-sprawdza na żywo, czy resolver YouTube nadal daje dźwięk. To samo lokalnie: ustaw
-`NUTA_LIVE_YOUTUBE=1` przed `scripts\check-desktop.ps1`.
+Osobny workflow [`youtube-canary.yml`](.github/workflows/youtube-canary.yml), uruchamiany
+ręcznie, sprawdza na żywo, czy resolver YouTube nadal daje dźwięk. YouTube potrafi
+odrzucać adresy serwerów GitHuba (`LOGIN_REQUIRED`), więc pewniejszy jest test lokalny:
+ustaw `NUTA_LIVE_YOUTUBE=1` przed `scripts\check-desktop.ps1`.
 
 Job Linux (AppImage + test GUI przez noVNC) jest zakomentowany i można go
 przywrócić w razie potrzeby.
