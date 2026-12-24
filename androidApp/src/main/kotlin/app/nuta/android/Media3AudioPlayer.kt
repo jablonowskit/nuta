@@ -34,7 +34,9 @@ import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -511,12 +513,34 @@ class Media3AudioPlayer(
         val generation = synchronized(loadLock) { playbackGeneration }
         preloadJob?.cancel()
         preloadJob = scope.launch(Dispatchers.IO) {
-            prefetch(listOf(next))
-            val pending = synchronized(prefetchLock) { prefetchCache[next.id] } ?: return@launch
-            val resolution = runCatching { pending.await() }.getOrNull() ?: return@launch
+            val resolution = awaitFreshPrefetch(next) ?: return@launch
             preloadStreamStart(next, resolution.stream.url.use { it })
             withContext(Dispatchers.Main) { armUpNext(UpNext(next, resolution, current.id, generation)) }
         }
+    }
+
+    /**
+     * Czeka na adres następnego utworu. Nieudany albo wygasły wpis usuwa i próbuje ponownie: prefetch
+     * z chwili bez sieci zostawał w cache'u, więc następny utwór nigdy nie był gotowy, a przejście
+     * miało 1–1,5 s ciszy (24.12.2026, start przy zablokowanym ekranie).
+     */
+    private suspend fun awaitFreshPrefetch(track: Track): YouTubeResolution? {
+        for (waitMs in PRELOAD_RETRY_DELAYS_MS) {
+            delay(waitMs)
+            prefetch(listOf(track))
+            val pending = synchronized(prefetchLock) { prefetchCache[track.id] } ?: return null
+            val resolution = runCatching { pending.await() }.getOrNull()
+            // runCatching połyka też anulowanie tej korutyny
+            currentCoroutineContext().ensureActive()
+            if (resolution != null && resolution.isFresh()) return resolution
+            synchronized(prefetchLock) { if (prefetchCache[track.id] === pending) prefetchCache.remove(track.id) }
+        }
+        return null
+    }
+
+    private fun YouTubeResolution.isFresh(): Boolean {
+        val expiresAtMs = stream.expiresAtMs ?: return true
+        return expiresAtMs - System.currentTimeMillis() > PREFETCH_EXPIRY_MARGIN_MS
     }
 
     private class UpNext(val track: Track, val resolution: YouTubeResolution, val afterTrackId: String, val generation: Long)
@@ -693,8 +717,7 @@ class Media3AudioPlayer(
             } catch (_: Throwable) {
                 null
             }
-            val expiresAtMs = resolution?.stream?.expiresAtMs
-            if (resolution != null && (expiresAtMs == null || expiresAtMs - System.currentTimeMillis() > PREFETCH_EXPIRY_MARGIN_MS)) {
+            if (resolution != null && resolution.isFresh()) {
                 logger.info("Media3Player", "prefetch_hit", "Użyto rozwiązania z prefetchu", fields = mapOf("track" to track.title))
                 return resolution
             }
@@ -988,6 +1011,8 @@ class Media3AudioPlayer(
         const val PRELOAD_BYTES = 256 * 1024
         const val PREFETCH_CACHE_LIMIT = 40
         const val PREFETCH_EXPIRY_MARGIN_MS = 30_000L
+        /** Drugi raz od razu (pierwszy wpis mógł być starą porażką), potem coraz rzadziej. */
+        val PRELOAD_RETRY_DELAYS_MS = longArrayOf(0L, 0L, 10_000L, 30_000L)
         const val STABLE_PLAYBACK_MS = 8_000L
         const val WAKE_LOCK_GRACE_MS = 10_000L
         const val MaxConsecutiveFailures = 3
