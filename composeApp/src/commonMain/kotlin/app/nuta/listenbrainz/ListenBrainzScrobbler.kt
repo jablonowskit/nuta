@@ -9,8 +9,6 @@ import app.nuta.net.httpPost
 import app.nuta.settings.DataSource
 import app.nuta.settings.PlaybackSettingsStore
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.launch
@@ -34,8 +32,8 @@ import kotlinx.serialization.json.JsonPrimitive
  *   obsługuje Androida (Media3) i desktop (mpv) bez dotykania obu playerów.
  * - Źródłem audio (YouTube/SoundCloud) się nie przejmuje — zgłaszamy metadane utworu, a nie
  *   to, skąd akurat leciał strumień; `music_service` jest tylko informacyjne.
- * - Błędy sieci są cicho logowane i **nigdy** nie przerywają odtwarzania: nieudany scrobbel to
- *   utracony wpis w statystykach, a nie powód, żeby muzyka przestała grać.
+ * - Błędy sieci są cicho logowane i **nigdy** nie przerywają odtwarzania. Odsłuchanie trafia
+ *   najpierw do trwałej kolejki [PendingListens], więc brak sieci go nie gubi.
  *
  * Endpointy zweryfikowane curlem 2026-09-08 na koncie testowym: `playing_now` (bez
  * `listened_at`, nie trafia do historii) i `single` (z `listened_at`, trwały wpis) — oba
@@ -44,6 +42,7 @@ import kotlinx.serialization.json.JsonPrimitive
 class ListenBrainzScrobbler(
     private val settingsStore: PlaybackSettingsStore,
     private val logger: NutaLogger,
+    private val pending: PendingListens,
     /** Wstrzykiwalny zegar — pozwala testom sprawdzić wyliczanie `listened_at` bez czekania. */
     private val nowMs: () -> Long = System::currentTimeMillis,
     private val submitRequest: suspend (String, Map<String, String>, String) -> String =
@@ -52,10 +51,6 @@ class ListenBrainzScrobbler(
     /** Utwór, dla którego już zgłosiliśmy trwałe odsłuchanie — chroni przed duplikatami przy
         każdym tyknięciu pozycji oraz przy pauzie/wznowieniu tego samego utworu. */
     private var scrobbledKey: String? = null
-    private var pendingScrobbleKey: String? = null
-    /** Utwór, którego zgłoszenie padło (już po ponowieniach w [post]) — bez tego każde tyknięcie
-        pozycji odpalało nowy POST: ~120 na utwór przy złym tokenie albo przy 429. */
-    private var failedScrobbleKey: String? = null
 
     /** Utwór, dla którego zgłosiliśmy już „słucham teraz" — żeby nie powtarzać tego co sekundę. */
     private var nowPlayingKey: String? = null
@@ -103,12 +98,7 @@ class ListenBrainzScrobbler(
                     // na zawsze i drugie odsłuchanie przepadłoby.
                     if (key == scrobbledKey && state.positionMs < RestartPositionMs) {
                         scrobbledKey = null
-                        pendingScrobbleKey = null
                         nowPlayingKey = null
-                        startListen(key)
-                    }
-                    if (key == failedScrobbleKey && state.positionMs < RestartPositionMs) {
-                        failedScrobbleKey = null
                         startListen(key)
                     }
                     if (state.status == PlayerStatus.PLAYING) {
@@ -123,17 +113,9 @@ class ListenBrainzScrobbler(
                         // osobno: czekanie na odpowiedź wstrzymywało liczenie przegranego czasu
                         launch { submitPlayingNow(track) }
                     }
-                    if (key != scrobbledKey && key != pendingScrobbleKey && key != failedScrobbleKey && ListenThreshold.isReached(playedMs, state.durationMs)) {
-                        pendingScrobbleKey = key
-                        val startedAtMs = listenStartedAtMs ?: nowMs()
-                        val durationMs = state.durationMs
-                        launch {
-                            val submitted = submitListen(track, startedAtMs, durationMs)
-                            if (pendingScrobbleKey == key) {
-                                if (submitted) scrobbledKey = key else failedScrobbleKey = key
-                                pendingScrobbleKey = null
-                            }
-                        }
+                    if (key != scrobbledKey && ListenThreshold.isReached(playedMs, state.durationMs)) {
+                        scrobbledKey = key
+                        enqueueListen(track, listenStartedAtMs ?: nowMs(), state.durationMs)
                     }
                 }
         }
@@ -150,56 +132,26 @@ class ListenBrainzScrobbler(
     private fun trackKey(track: Track): String = "${track.id}|${track.title}|${track.artists.firstOrNull().orEmpty()}"
 
     private suspend fun submitPlayingNow(track: Track) {
-        post(
-            event = "playing_now",
-            body = requestBody(listenType = "playing_now", track = track, listenedAt = null, durationMs = track.durationMs),
-            track = track,
-        )
+        val token = settingsStore.settings.value.listenBrainzApiToken
+        if (token.isBlank()) return
+        val body = requestBody(listenType = "playing_now", track = track, listenedAt = null, durationMs = track.durationMs)
+        val error = submitListens(submitRequest, token, body)
+        val fields = mapOf("title" to track.title, "artist" to track.artists.firstOrNull().orEmpty())
+        if (error == null) {
+            logger.info("ListenBrainz", "scrobble_playing_now", "Zgłoszono „słucham teraz” do ListenBrainz", fields = fields)
+        } else {
+            logger.warn("ListenBrainz", "playing_now_failed", "Nie udało się zgłosić „słucham teraz”", fields = fields + ("reason" to (error.message ?: "unknown").take(200)))
+        }
     }
 
     /** `listened_at` to moment ROZPOCZĘCIA odsłuchania (pierwsze PLAYING tego utworu), nie zgłoszenia. */
-    private suspend fun submitListen(track: Track, startedAtMs: Long, durationMs: Long): Boolean {
-        return post(
-            event = "listen",
-            body = requestBody(listenType = "single", track = track, listenedAt = startedAtMs / 1000, durationMs = durationMs),
-            track = track,
-        )
-    }
-
-    private suspend fun post(event: String, body: String, track: Track): Boolean {
-        val settings = settingsStore.settings.value
-        val token = settings.listenBrainzApiToken
-        if (token.isBlank()) return false
-        repeat(MaxAttempts) { attempt ->
-            try {
-                submitRequest(
-                    SubmitListensUrl,
-                    mapOf("Authorization" to "Token $token", "Content-Type" to "application/json"),
-                    body,
-                )
-                logger.info(
-                    "ListenBrainz", "scrobble_$event", "Zgłoszono odsłuchanie do ListenBrainz",
-                    fields = mapOf("title" to track.title, "artist" to track.artists.firstOrNull().orEmpty()),
-                )
-                return true
-            } catch (error: CancellationException) {
-                throw error
-            } catch (error: Throwable) {
-                val retryable = error.message?.let { message ->
-                    message.contains("HTTP 5") || message.contains("timed out", ignoreCase = true) ||
-                        message.contains("timeout", ignoreCase = true)
-                } ?: true
-                if (!retryable || attempt == MaxAttempts - 1) {
-                    logger.warn(
-                        "ListenBrainz", "scrobble_failed", "Nie udało się zgłosić odsłuchania do ListenBrainz",
-                        fields = mapOf("event" to event, "title" to track.title, "reason" to (error.message ?: "unknown")),
-                    )
-                    return false
-                }
-                delay(RetryBaseMs * (1L shl attempt))
-            }
-        }
-        return false
+    private fun enqueueListen(track: Track, startedAtMs: Long, durationMs: Long) {
+        if (settingsStore.settings.value.listenBrainzApiToken.isBlank()) return
+        val listenedAt = startedAtMs / 1000
+        pending.enqueue(listenedAt, requestBody(listenType = "single", track = track, listenedAt = listenedAt, durationMs = durationMs))
+        logger.info("ListenBrainz", "scrobble_queued", "Zapisano odsłuchanie do wysłania", fields = mapOf(
+            "title" to track.title, "artist" to track.artists.firstOrNull().orEmpty(),
+        ))
     }
 
     private fun requestBody(listenType: String, track: Track, listenedAt: Long?, durationMs: Long): String {
@@ -229,14 +181,11 @@ class ListenBrainzScrobbler(
     }
 
     private companion object {
-        const val SubmitListensUrl = "https://api.listenbrainz.org/1/submit-listens"
         /** Poniżej 3 s od początku uznajemy, że utwór wystartował od nowa (a nie że użytkownik
             przewinął w tył pod koniec) — margines na niedokładność raportowanej pozycji. */
         const val RestartPositionMs = 3_000L
         /** Większy przyrost pozycji między obserwacjami to seek (np. +10 s), a nie granie. */
         const val MaxTickGapMs = 5_000L
-        const val MaxAttempts = 3
-        const val RetryBaseMs = 500L
         val MbidRegex = Regex("^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$")
     }
 }

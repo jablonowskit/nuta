@@ -10,8 +10,10 @@ import app.nuta.data.fake.FakeSpotifyRepository
 import app.nuta.domain.DataSourceSelectingRepository
 import app.nuta.domain.SpotifyRepository
 import app.nuta.data.FileLikedTracksCache
+import app.nuta.data.TextFileStore
 import app.nuta.listenbrainz.ListenBrainzRepository
 import app.nuta.listenbrainz.ListenBrainzScrobbler
+import app.nuta.listenbrainz.PendingListens
 import app.nuta.musicbrainz.MusicBrainzRepository
 import app.nuta.player.MpvAudioPlayer
 import app.nuta.player.QueueContinuation
@@ -37,6 +39,7 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.plus
 import java.awt.Taskbar
 import java.time.Instant
@@ -78,7 +81,12 @@ fun main() {
     )
     // Scrobblowanie sam sprawdza dataSource przy każdym utworze, więc podłączamy je raz na
     // starcie niezależnie od aktualnie wybranego źródła danych.
-    ListenBrainzScrobbler(playbackSettings, logger).attach(audioPlayer, scope)
+    val pendingFile = TextFileStore("pending-listens.txt")
+    val pendingListens = PendingListens(playbackSettings, logger, scope, pendingFile::load, pendingFile::save)
+    pendingListens.attach()
+    // Desktop nie dostaje sygnału o powrocie sieci, więc zaległości próbujemy co kilka minut.
+    scope.launch { while (true) { delay(5 * 60_000L); if (pendingListens.size > 0) pendingListens.flush() } }
+    ListenBrainzScrobbler(playbackSettings, logger, pendingListens).attach(audioPlayer, scope)
     val tokenStore = SpotifyTestTokenStore(logger)
     val restoredToken = tokenStore.load()
     // Kontener podmienia się po zalogowaniu do Spotify — getter zawsze bierze bieżące repozytorium.

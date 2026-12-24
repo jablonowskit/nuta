@@ -15,6 +15,7 @@ import app.nuta.core.logging.LogLevel
 import app.nuta.core.logging.MemoryLogger
 import app.nuta.listenbrainz.ListenBrainzRepository
 import app.nuta.listenbrainz.ListenBrainzScrobbler
+import app.nuta.listenbrainz.PendingListens
 import app.nuta.musicbrainz.MusicBrainzRepository
 import app.nuta.domain.SpotifyRepository
 import app.nuta.offline.OfflineFirstMediaService
@@ -66,6 +67,8 @@ object AppServices {
         private set
     lateinit var offlineLibrary: OfflineLibrary
         private set
+    /** Jedna na proces: scrobbler powstaje od nowa przy każdym połączeniu z usługą. */
+    private lateinit var pendingListens: PendingListens
 
     val audioPlayer = MutableStateFlow<Media3AudioPlayer?>(null)
     val playerConnectFailed = MutableStateFlow(false)
@@ -98,6 +101,12 @@ object AppServices {
             context.getSharedPreferences("playback-settings", Context.MODE_PRIVATE),
             credentials,
         )
+        val listensPreferences = context.getSharedPreferences("listenbrainz-pending", Context.MODE_PRIVATE)
+        pendingListens = PendingListens(
+            playbackSettings, logger, scope,
+            load = { listensPreferences.getString("listens", "").orEmpty() },
+            save = { listensPreferences.edit().putString("listens", it).apply() },
+        ).also { it.attach() }
         val youTube = AndroidYouTubeMediaService(logger, playbackSettings, context.applicationContext)
         val soundCloud = AndroidSoundCloudMediaService(logger, playbackSettings)
         val onlineMedia = SourceSelectingMediaService(playbackSettings, youTube, soundCloud, logger)
@@ -210,7 +219,7 @@ object AppServices {
                     scrobblerScope?.cancel()
                     val attachScope = CoroutineScope(Dispatchers.Default + SupervisorJob())
                     scrobblerScope = attachScope
-                    ListenBrainzScrobbler(playbackSettings, logger).attach(player, attachScope)
+                    ListenBrainzScrobbler(playbackSettings, logger, pendingListens).attach(player, attachScope)
                 }
                 .onFailure { error ->
                     connecting = false
@@ -256,7 +265,7 @@ object AppServices {
                 logger.info("Playback", "network_available", "Sieć dostępna — sygnał odświeżenia")
                 _networkResumed.tryEmit(Unit)
                 // onAvailable przychodzi, zanim sieć stanie się domyślną — od razu isOnline widziałoby poprzednią
-                scope.launch { delay(NETWORK_SETTLE_MS); offlineLibrary.resume() }
+                scope.launch { delay(NETWORK_SETTLE_MS); offlineLibrary.resume(); pendingListens.flush() }
                 if (audioPlayer.value == null && !shutDown) retryConnect(context)
             }
         }

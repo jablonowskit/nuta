@@ -12,7 +12,8 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.runBlocking
 import kotlin.test.AfterTest
 import kotlin.test.Test
@@ -20,30 +21,36 @@ import kotlin.test.assertEquals
 
 class ListenBrainzScrobblerTest {
     private val scope = CoroutineScope(Dispatchers.Default + SupervisorJob())
-    private val states = MutableStateFlow(PlayerState())
+    /** Kanał, nie StateFlow: ten scala szybkie zmiany i pod obciążeniem test gubił cofnięcie na początek. */
+    private val states = Channel<PlayerState>(Channel.UNLIMITED)
     private var clockMs = 1_000_000_000L
     private val listens = mutableListOf<String>()
     private var failListens = 0
     private var playingNowDelayMs = 0L
 
-    private fun scrobbler() = ListenBrainzScrobbler(
-        settingsStore = InMemoryPlaybackSettingsStore(
-            YouTubePlaybackSettings(dataSource = DataSource.LISTENBRAINZ, listenBrainzApiToken = "test-token"),
-        ),
-        logger = MemoryLogger(now = { "test" }),
-        nowMs = { clockMs },
-        submitRequest = { _, _, body ->
+    private val settings = InMemoryPlaybackSettingsStore(
+        YouTubePlaybackSettings(dataSource = DataSource.LISTENBRAINZ, listenBrainzApiToken = "test-token"),
+    )
+    private val logger = MemoryLogger(now = { "test" })
+    private val request: suspend (String, Map<String, String>, String) -> String = { _, _, body ->
             if ("\"listen_type\":\"playing_now\"" in body) delay(playingNowDelayMs)
             if ("\"listen_type\":\"single\"" in body) {
                 if (failListens > 0) { failListens--; error("HTTP 502") }
                 synchronized(listens) { listens += body }
             }
             """{"status":"ok"}"""
-        },
-    ).also { it.attach(states, scope) }
+    }
+
+    private fun scrobbler() = ListenBrainzScrobbler(
+        settingsStore = settings,
+        logger = logger,
+        pending = PendingListens(settings, logger, scope, load = { "" }, save = {}, submitRequest = request),
+        nowMs = { clockMs },
+        submitRequest = request,
+    ).also { it.attach(states.receiveAsFlow(), scope) }
 
     private suspend fun emit(track: Track, positionMs: Long, status: PlayerStatus = PlayerStatus.PLAYING) {
-        states.value = PlayerState(queue = listOf(track), currentIndex = 0, positionMs = positionMs, status = status)
+        states.send(PlayerState(queue = listOf(track), currentIndex = 0, positionMs = positionMs, status = status))
         delay(3)
     }
 
