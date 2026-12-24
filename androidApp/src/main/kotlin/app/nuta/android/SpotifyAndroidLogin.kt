@@ -1,6 +1,7 @@
 package app.nuta.android
 
 import android.annotation.SuppressLint
+import android.view.ViewGroup
 import android.webkit.JavascriptInterface
 import android.webkit.WebChromeClient
 import android.webkit.WebView
@@ -89,6 +90,12 @@ fun SpotifyAndroidLogin(
             modifier = Modifier.fillMaxSize(),
             factory = { context ->
                 WebView(context).apply {
+                    // Bez tego widok ma WRAP_CONTENT, a wtedy Chromium podaje stronie wysokość okna 0:
+                    // formularz Spotify (kontener rozciągnięty top:0/bottom:0) znika i widać samo tło.
+                    layoutParams = ViewGroup.LayoutParams(
+                        ViewGroup.LayoutParams.MATCH_PARENT,
+                        ViewGroup.LayoutParams.MATCH_PARENT,
+                    )
                     settings.javaScriptEnabled = true
                     settings.domStorageEnabled = true
                     settings.databaseEnabled = true
