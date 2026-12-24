@@ -175,3 +175,8 @@ afterEvaluate {
         }
     }
 }
+
+// Bez tego Gradle uznaje testy za aktualne i po ustawieniu zmiennej pomija test na żywym YouTube.
+tasks.withType<Test>().configureEach {
+    inputs.property("liveYouTube", providers.environmentVariable("NUTA_LIVE_YOUTUBE").orElse(""))
+}
