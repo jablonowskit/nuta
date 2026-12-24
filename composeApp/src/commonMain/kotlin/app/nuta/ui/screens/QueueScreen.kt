@@ -14,15 +14,8 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.OutlinedButton
 import androidx.compose.material.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
-import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.zIndex
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -40,7 +33,11 @@ import app.nuta.ui.EmptyState
 import app.nuta.ui.Heading
 import app.nuta.ui.ScrollableLazyColumn
 import app.nuta.ui.SectionLabel
+import app.nuta.ui.ReorderHandle
 import app.nuta.ui.formatTime
+import app.nuta.ui.rememberListReorderState
+import app.nuta.ui.reorderableRow
+import app.nuta.ui.trackListKeys
 import app.nuta.ui.theme.LocalNutaPalette
 import kotlinx.coroutines.launch
 import org.jetbrains.compose.resources.stringResource
@@ -55,24 +52,7 @@ internal fun QueueScreen(state: PlayerState, container: AppContainer) {
     val palette = LocalNutaPalette.current
     val scope = rememberCoroutineScope()
     val listState = rememberLazyListState()
-    // Przeciąganie za uchwyt ≡: wiersz jedzie za palcem, a po puszczeniu ląduje tam, gdzie jest
-    // środek przeciąganego wiersza (wiersze mają różną wysokość — 1–3 linie tytułu — więc
-    // cel liczymy z faktycznego układu listy, a nie z dzielenia przesunięcia przez wysokość).
-    var draggingIndex by remember { mutableStateOf<Int?>(null) }
-    var dragOffset by remember { mutableStateOf(0f) }
-    fun finishDrag() {
-        val from = draggingIndex ?: return
-        val visible = listState.layoutInfo.visibleItemsInfo
-        val dragged = visible.firstOrNull { it.index == from }
-        val target = dragged?.let { item ->
-            val center = item.offset + item.size / 2 + dragOffset
-            visible.firstOrNull { center >= it.offset && center < it.offset + it.size }?.index
-                ?: if (dragOffset > 0) visible.last().index else visible.first().index
-        } ?: from
-        draggingIndex = null
-        dragOffset = 0f
-        if (target != from) scope.launch { container.audioPlayer.moveInQueue(from, target) }
-    }
+    val reorder = rememberListReorderState(listState)
     Column(Modifier.fillMaxSize()) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Spacer(Modifier.weight(1f))
@@ -86,26 +66,15 @@ internal fun QueueScreen(state: PlayerState, container: AppContainer) {
         if (state.queue.isEmpty()) {
             EmptyState(stringResource(Res.string.queue_empty))
         } else {
-            // Klucz bez indeksu, żeby zmiana kolejności (shuffle, usunięcie utworu) nie
-            // unieważniała wszystkich kolejnych wierszy. Ten sam utwór może wystąpić w
-            // kolejce wielokrotnie, więc numerujemy powtórzenia.
-            val queueKeys = remember(state.queue) {
-                val seen = mutableMapOf<String, Int>()
-                state.queue.map { track ->
-                    val occurrence = seen.getOrElse(track.id) { 0 }
-                    seen[track.id] = occurrence + 1
-                    "queue-${track.id}-$occurrence"
-                }
-            }
+            val queueKeys = remember(state.queue) { trackListKeys(state.queue) }
             ScrollableLazyColumn(Modifier.fillMaxSize(), scrollToIndex = state.currentIndex, listState = listState) {
                     items(state.queue.indices.toList(), key = { index -> queueKeys[index] }) { index ->
                         val item = state.queue[index]
                         val active = index == state.currentIndex
-                        val dragging = draggingIndex == index
+                        val dragging = reorder.draggingIndex == index
                         Row(
                             Modifier.fillMaxWidth()
-                                .zIndex(if (dragging) 1f else 0f)
-                                .graphicsLayer { translationY = if (dragging) dragOffset else 0f }
+                                .reorderableRow(reorder, index)
                                 .background(
                                     when {
                                         dragging -> MaterialTheme.colors.surface
@@ -156,20 +125,7 @@ internal fun QueueScreen(state: PlayerState, container: AppContainer) {
                                     Text(formatTime(item.durationMs), color = palette.muted, fontSize = 12.sp)
                                 }
                             }
-                            Text(
-                                "≡",
-                                color = palette.muted,
-                                fontSize = 20.sp,
-                                textAlign = TextAlign.Center,
-                                modifier = Modifier.size(32.dp).pointerInput(index) {
-                                    detectVerticalDragGestures(
-                                        onDragStart = { draggingIndex = index; dragOffset = 0f },
-                                        onVerticalDrag = { change, amount -> change.consume(); dragOffset += amount },
-                                        onDragEnd = { finishDrag() },
-                                        onDragCancel = { draggingIndex = null; dragOffset = 0f },
-                                    )
-                                },
-                            )
+                            ReorderHandle(reorder, index) { from, to -> scope.launch { container.audioPlayer.moveInQueue(from, to) } }
                             Text(
                                 "✕",
                                 color = palette.muted,

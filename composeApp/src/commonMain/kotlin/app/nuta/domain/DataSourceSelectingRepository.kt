@@ -40,4 +40,6 @@ class DataSourceSelectingRepository(
     override suspend fun getTrackRadio(seed: Track, limit: Int): List<Track> = active().getTrackRadio(seed, limit)
     override suspend fun createPlaylist(name: String, description: String): Playlist = active().createPlaylist(name, description)
     override suspend fun addTracksToPlaylist(playlistId: String, tracks: List<Track>) = active().addTracksToPlaylist(playlistId, tracks)
+    override suspend fun removeFromPlaylist(playlistId: String, shown: List<Track>, index: Int) = active().removeFromPlaylist(playlistId, shown, index)
+    override suspend fun moveInPlaylist(playlistId: String, shown: List<Track>, from: Int, to: Int) = active().moveInPlaylist(playlistId, shown, from, to)
 }

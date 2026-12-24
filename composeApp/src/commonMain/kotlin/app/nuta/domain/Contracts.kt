@@ -44,6 +44,16 @@ interface SpotifyRepository {
     suspend fun getTrackRadio(seed: Track, limit: Int = 20): List<Track>
     suspend fun createPlaylist(name: String, description: String = ""): Playlist
     suspend fun addTracksToPlaylist(playlistId: String, tracks: List<Track>)
+    /**
+     * Usuwa utwór spod [index]. [shown] to lista widoczna na ekranie: serwis adresuje utwory
+     * pozycją, więc przy innej zawartości po stronie serwera operacja ma się nie udać,
+     * zamiast usunąć cudzy wiersz. Tylko dla [Playlist.editable].
+     */
+    suspend fun removeFromPlaylist(playlistId: String, shown: List<Track>, index: Int): Unit =
+        throw UnsupportedOperationException("To źródło nie obsługuje edycji playlist")
+    /** Przenosi utwór z [from] na [to]; [shown] jak w [removeFromPlaylist]. */
+    suspend fun moveInPlaylist(playlistId: String, shown: List<Track>, from: Int, to: Int): Unit =
+        throw UnsupportedOperationException("To źródło nie obsługuje edycji playlist")
 }
 
 interface AudioPlayer {

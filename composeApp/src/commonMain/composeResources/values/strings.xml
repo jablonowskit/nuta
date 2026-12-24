@@ -215,4 +215,8 @@
     <string name="offline_remove_all">Remove all downloads</string>
     <string name="offline_remove_all_confirm">Really remove?</string>
     <string name="offline_wifi_only">Download over Wi-Fi only</string>
+    <string name="playlist_edit">Edit</string>
+    <string name="playlist_edit_done">Done</string>
+    <string name="playlist_edit_saving">Saving…</string>
+    <string name="playlist_edit_hint">Drag ≡ to reorder, tap ✕ to remove. Changes are saved right away.</string>
 </resources>

@@ -217,4 +217,8 @@
     <string name="offline_remove_all">Usuń wszystkie pobrane</string>
     <string name="offline_remove_all_confirm">Na pewno usunąć?</string>
     <string name="offline_wifi_only">Pobieraj tylko przez Wi-Fi</string>
+    <string name="playlist_edit">Edytuj</string>
+    <string name="playlist_edit_done">Gotowe</string>
+    <string name="playlist_edit_saving">Zapisywanie…</string>
+    <string name="playlist_edit_hint">Przeciągnij ≡, aby zmienić kolejność, ✕ usuwa utwór. Zmiany zapisują się od razu.</string>
 </resources>

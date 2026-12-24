@@ -17,6 +17,8 @@ data class Playlist(
     val description: String,
     val tracks: List<Track>,
     val imageUrl: String? = null,
+    /** Własna playlista, z której można usuwać utwory i zmieniać ich kolejność. */
+    val editable: Boolean = false,
 )
 
 data class Artist(

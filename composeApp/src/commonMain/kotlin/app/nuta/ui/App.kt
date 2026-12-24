@@ -615,6 +615,7 @@ private fun NutaAppContent(container: AppContainer) {
                                 // Wracamy na tę samą zakładkę, z której weszliśmy — searchState
                                 // żyje wyżej, więc wyniki wyszukiwania są nadal na miejscu.
                                 onBack = { selectedPlaylist = null },
+                                onTracksChanged = { tracks -> selectedPlaylist = selectedPlaylist?.copy(tracks = tracks) },
                             )
                             // SaveableStateProvider: każda zakładka pamięta swój stan (pozycję listy,
                             // filtr) po przejściu na inną — wcześniej wracało się zawsze na górę.

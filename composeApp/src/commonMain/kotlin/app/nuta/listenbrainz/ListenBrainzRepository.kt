@@ -410,7 +410,7 @@ class ListenBrainzRepository(
         val playlistMbid = response.takeIf(String::isNotBlank)?.let { json.parseToJsonElement(it).jsonObject["playlist_mbid"]?.jsonPrimitive?.contentOrNull }
             ?: error("ListenBrainz nie zwrócił identyfikatora nowej playlisty")
         logger.info("ListenBrainz", "playlist_created", "Utworzono playlistę ListenBrainz", fields = mapOf("playlistId" to playlistMbid))
-        return Playlist(id = playlistMbid, name = name, description = description, tracks = emptyList())
+        return Playlist(id = playlistMbid, name = name, description = description, tracks = emptyList(), editable = true)
     }
 
     override suspend fun addTracksToPlaylist(playlistId: String, tracks: List<Track>) {
@@ -439,6 +439,32 @@ class ListenBrainzRepository(
         logger.info("ListenBrainz", "tracks_added", "Dodano utwory do playlisty ListenBrainz", fields = mapOf("playlistId" to playlistId, "count" to mbids.size.toString()))
     }
 
+    override suspend fun removeFromPlaylist(playlistId: String, shown: List<Track>, index: Int) {
+        val position = serverPositions(playlistId, shown)[index]
+        editPlaylist(playlistId, "delete", mapOf("index" to position, "count" to 1))
+        logger.info("ListenBrainz", "playlist_track_removed", "Usunięto utwór z playlisty ListenBrainz", fields = mapOf("playlistId" to playlistId))
+    }
+
+    /** `to` to pozycja docelowa po wyjęciu utworu — jak w `move_recordings` serwera (kod sprawdzony 2026-12-24). */
+    override suspend fun moveInPlaylist(playlistId: String, shown: List<Track>, from: Int, to: Int) {
+        val positions = serverPositions(playlistId, shown)
+        editPlaylist(playlistId, "move", mapOf("from" to positions[from], "to" to positions[to], "count" to 1))
+        logger.info("ListenBrainz", "playlist_track_moved", "Zmieniono kolejność playlisty ListenBrainz", fields = mapOf("playlistId" to playlistId))
+    }
+
+    private suspend fun serverPositions(playlistId: String, shown: List<Track>): List<Int> {
+        val response = httpGet("https://api.listenbrainz.org/1/playlist/$playlistId", headers = mapOf("Authorization" to "Token ${requireToken()}"))
+        return checkNotNull(playlistPositions(response, shown)) { "Playlista zmieniła się na serwerze. Otwórz ją ponownie." }
+    }
+
+    private suspend fun editPlaylist(playlistId: String, operation: String, body: Map<String, Int>) {
+        httpPost(
+            "https://api.listenbrainz.org/1/playlist/$playlistId/item/$operation",
+            headers = mapOf("Authorization" to "Token ${requireToken()}"),
+            body = JsonObject(body.mapValues { JsonPrimitive(it.value) }).toString(),
+        )
+    }
+
     private suspend fun fetchRecommendations(user: String): List<Track> {
         if (user.isBlank()) return emptyList()
         val mbidsArray = runCatching {
@@ -463,7 +489,7 @@ class ListenBrainzRepository(
             val identifier = playlist["identifier"]?.jsonPrimitive?.contentOrNull ?: return@mapNotNull null
             val mbid = identifier.substringAfterLast('/')
             val title = playlist["title"]?.jsonPrimitive?.contentOrNull ?: "Playlista"
-            Playlist(id = mbid, name = title, description = "", tracks = emptyList())
+            Playlist(id = mbid, name = title, description = "", tracks = emptyList(), editable = apiToken().isNotBlank())
         }
     }
 
@@ -630,6 +656,18 @@ class ListenBrainzRepository(
             z playlisty/radia ListenBrainz — MBID artysty trzeba więc wyciągnąć z rozszerzenia
             `extension["…jspf#track"].additional_metadata.artists[0].artist_mbid`, z fallbackiem
             na `artist_identifiers[0]` (URL `.../artist/<mbid>`). */
+        /**
+         * Pozycje na serwerze kolejnych utworów z [shown]. [trackFromJspf] pomija wpisy bez tytułu,
+         * więc numer wiersza na ekranie bywa mniejszy niż pozycja w playliście. `null`, gdy lista
+         * na serwerze jest już inna niż na ekranie.
+         */
+        fun playlistPositions(body: String, shown: List<Track>): List<Int>? {
+            val root = parserJson.parseToJsonElement(body) as? JsonObject ?: return null
+            val raw = (root["playlist"] as? JsonObject)?.get("track") as? JsonArray ?: return null
+            val visible = raw.mapIndexedNotNull { position, element -> trackFromJspf(element)?.let { position to it.id } }
+            return visible.map { it.first }.takeIf { visible.map { it.second } == shown.map(Track::id) }
+        }
+
         fun trackFromJspf(element: kotlinx.serialization.json.JsonElement): Track? {
             val obj = element.jsonObject
             val identifier = (obj["identifier"] as? JsonArray)?.firstOrNull()?.jsonPrimitive?.contentOrNull
