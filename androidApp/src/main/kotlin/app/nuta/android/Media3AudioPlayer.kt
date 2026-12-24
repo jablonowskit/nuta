@@ -152,7 +152,7 @@ class Media3AudioPlayer(
             savePlayingPosition(position)
         }
         override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
-            if (reason == Player.MEDIA_ITEM_TRANSITION_REASON_AUTO) onAutoTransition(mediaItem?.mediaId)
+            onAutoTransition(mediaItem?.mediaId)
         }
         override fun onPlayerError(error: PlaybackException) {
             upNext?.let { gaplessBlockedId = it.track.id }
@@ -549,8 +549,12 @@ class Media3AudioPlayer(
     /** Player sam przeszedł do [upNext] — dźwięk już leci, zostaje dogonić stan kolejki. */
     private fun onAutoTransition(mediaId: String?) {
         val started = upNext ?: return
+        // Zdarzenie potrafi przyjść także dla bieżącego utworu (najpewniej gdy sesja odświeży jego dane),
+        // i to z powodem ostatniej prawdziwej zmiany (AUTO). Zerowanie [upNext] w takiej chwili gubiło
+        // następne przejście: grał już kolejny utwór, a aplikacja pokazywała poprzedni (24.12.2026).
+        // Czekający utwór ma zawsze indeks 1 (patrz armUpNext), więc decyduje miejsce w playliście.
+        if (player.currentMediaItemIndex == 0 || started.track.id != mediaId) return
         upNext = null
-        if (started.track.id != mediaId) return
         val previous = stateFlow.value.currentTrack
         val accepted = synchronized(loadLock) {
             val state = stateFlow.value
