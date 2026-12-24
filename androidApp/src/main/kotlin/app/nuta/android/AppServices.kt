@@ -24,6 +24,7 @@ import app.nuta.player.QueueContinuation
 import app.nuta.player.SleepTimer
 import app.nuta.ui.initPlatformBrowser
 import app.nuta.youtube.SourceSelectingMediaService
+import app.nuta.youtube.VideoMatchCache
 import app.nuta.youtube.YouTubeMediaService
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -107,7 +108,12 @@ object AppServices {
             load = { listensPreferences.getString("listens", "").orEmpty() },
             save = { listensPreferences.edit().putString("listens", it).apply() },
         ).also { it.attach() }
-        val youTube = AndroidYouTubeMediaService(logger, playbackSettings, context.applicationContext)
+        val matchPreferences = context.getSharedPreferences("youtube-matches", Context.MODE_PRIVATE)
+        val matches = VideoMatchCache(
+            load = { matchPreferences.getString("matches", "").orEmpty() },
+            save = { matchPreferences.edit().putString("matches", it).apply() },
+        )
+        val youTube = androidYouTubeResolver(logger, playbackSettings, context.applicationContext, matches)
         val soundCloud = AndroidSoundCloudMediaService(logger, playbackSettings)
         val onlineMedia = SourceSelectingMediaService(playbackSettings, youTube, soundCloud, logger)
         // filesDir, nie cacheDir: system sam czyści cacheDir, gdy brakuje miejsca

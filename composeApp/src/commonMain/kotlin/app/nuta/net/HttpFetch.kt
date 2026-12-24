@@ -12,3 +12,7 @@ const val DefaultHttpTimeoutMs = 20_000
 expect suspend fun httpGet(url: String, headers: Map<String, String> = emptyMap(), timeoutMs: Int = DefaultHttpTimeoutMs): String
 
 expect suspend fun httpPost(url: String, headers: Map<String, String> = emptyMap(), body: String = "", timeoutMs: Int = DefaultHttpTimeoutMs): String
+
+/** Kod HTTP z wyjątku [httpGet]/[httpPost]; `null` = nie dostaliśmy odpowiedzi (brak sieci, timeout). */
+fun httpStatus(error: Throwable): Int? =
+    error.message?.let { Regex("HTTP (\\d{3})").find(it) }?.groupValues?.get(1)?.toInt()

@@ -39,6 +39,7 @@ import androidx.media3.session.MediaSessionService
 import androidx.media3.session.SessionCommand
 import androidx.media3.session.SessionResult
 import app.nuta.settings.BufferSize
+import app.nuta.youtube.InnerTubeResolver
 import com.google.common.util.concurrent.Futures
 import com.google.common.util.concurrent.ListenableFuture
 import java.io.File
@@ -196,7 +197,7 @@ class PlaybackService : MediaSessionService() {
                     // UA-spoofing dotyczy tylko YouTube (googlevideo.com wymaga zgodności UA z
                     // klientem, dla którego URL został podpisany) — inne źródła (np. SoundCloud CDN)
                     // dostają domyślny UA skonfigurowany na DefaultHttpDataSource.Factory.
-                    val youtubeAgent = AndroidYouTubeMediaService.VISIONOS_AGENT.takeIf { "googlevideo.com" in url }
+                    val youtubeAgent = InnerTubeResolver.VISIONOS_AGENT.takeIf { "googlevideo.com" in url }
                     youtubeAgent?.let { inner.setRequestProperty("User-Agent", it) }
                     val contentLength = Regex("[?&]clen=(\\d+)").find(url)?.groupValues?.get(1)?.toLongOrNull()
                     // Tylko prawdziwe kontynuacje (position > 0) dostają wymuszony górny limit z "clen".

@@ -8,6 +8,7 @@ import app.nuta.audio.Equalizer
 import app.nuta.audio.TrackLoudnessScan
 import app.nuta.offline.OfflineFirstMediaService
 import app.nuta.settings.EqualizerPreset
+import app.nuta.youtube.InnerTubeResolver
 import java.nio.ByteOrder
 import kotlin.coroutines.coroutineContext
 import kotlinx.coroutines.Dispatchers
@@ -27,7 +28,7 @@ internal object TrackLoudnessScanner {
         contentLength: Long,
         equalizerPreset: EqualizerPreset,
     ): Double? = withContext(Dispatchers.IO) {
-        val userAgent = AndroidYouTubeMediaService.VISIONOS_AGENT.takeIf { "googlevideo.com" in url }
+        val userAgent = InnerTubeResolver.VISIONOS_AGENT.takeIf { "googlevideo.com" in url }
         val savedPath = url.takeIf { it.startsWith(OfflineFirstMediaService.FileUrlPrefix) }?.removePrefix(OfflineFirstMediaService.FileUrlPrefix)
         val source = if (savedPath == null) HttpMediaDataSource(url, userAgent, contentLength) else null
         val extractor = MediaExtractor()

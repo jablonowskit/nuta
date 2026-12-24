@@ -5,8 +5,7 @@ import app.nuta.core.models.Track
 /**
  * Ocenia, jak dobrze kandydat (z YouTube, SoundCloud, czy jakiegokolwiek innego źródła
  * przeszukiwanego po tytule/artyście) odpowiada oczekiwanemu utworowi. Wyodrębnione z
- * (wcześniej zduplikowanej) logiki `rank()` w `AndroidYouTubeMediaService`/
- * `NutaYouTubeMediaService`, żeby nowe resolwery (np. SoundCloud) nie musiały pisać tego
+ * (wcześniej zduplikowanej) logiki `rank()` resolverów YouTube, żeby nowe resolwery (np. SoundCloud) nie musiały pisać tego
  * samego scoringu po raz trzeci i czwarty.
  */
 fun rankCandidate(track: Track, title: String, channelOrUser: String, durationMs: Long?, isOfficial: Boolean): Pair<Int, List<String>> {

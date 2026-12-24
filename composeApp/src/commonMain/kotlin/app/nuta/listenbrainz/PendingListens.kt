@@ -2,6 +2,7 @@ package app.nuta.listenbrainz
 
 import app.nuta.core.logging.NutaLogger
 import app.nuta.net.httpPost
+import app.nuta.net.httpStatus
 import app.nuta.settings.DataSource
 import app.nuta.settings.PlaybackSettingsStore
 import kotlinx.coroutines.CancellationException
@@ -132,9 +133,6 @@ class PendingListens(
 private const val SubmitListensUrl = "https://api.listenbrainz.org/1/submit-listens"
 private const val MaxAttempts = 3
 private const val RetryBaseMs = 500L
-
-internal fun httpStatus(error: Throwable): Int? =
-    error.message?.let { Regex("HTTP (\\d{3})").find(it) }?.groupValues?.get(1)?.toInt()
 
 /** `null` = przyjęte. Krótkie ponowienia tylko dla awarii przejściowych: 5xx i błędów połączenia. */
 internal suspend fun submitListens(

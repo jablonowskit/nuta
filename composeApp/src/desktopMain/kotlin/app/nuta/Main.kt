@@ -24,8 +24,9 @@ import app.nuta.spotify.SpotifyWebSearchRepository
 import app.nuta.settings.DataSource
 import app.nuta.settings.FilePlaybackSettingsStore
 import app.nuta.soundcloud.NutaSoundCloudMediaService
-import app.nuta.youtube.NutaYouTubeMediaService
 import app.nuta.youtube.SourceSelectingMediaService
+import app.nuta.youtube.VideoMatchCache
+import app.nuta.youtube.nutaYouTubeResolver
 import app.nuta.ui.NutaApp
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -65,9 +66,10 @@ fun main() {
     // użytkownik musiał wpisywać username/token ListenBrainz od nowa po każdym uruchomieniu
     // desktopu, bo poprzedni store żył wyłącznie w pamięci procesu.
     val playbackSettings = FilePlaybackSettingsStore(scope, logger)
+    val matchFile = TextFileStore("youtube-matches.txt")
     val youtubeMediaService = SourceSelectingMediaService(
         playbackSettings,
-        NutaYouTubeMediaService(logger, playbackSettings),
+        nutaYouTubeResolver(logger, playbackSettings, VideoMatchCache(matchFile::load, matchFile::save)),
         NutaSoundCloudMediaService(logger, playbackSettings),
         logger,
     )

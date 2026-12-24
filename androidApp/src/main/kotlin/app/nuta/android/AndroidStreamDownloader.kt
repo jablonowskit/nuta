@@ -4,6 +4,7 @@ import app.nuta.core.models.Track
 import app.nuta.offline.DownloadedStream
 import app.nuta.offline.StreamDownloader
 import app.nuta.youtube.YouTubeMediaService
+import app.nuta.youtube.InnerTubeResolver
 import java.io.File
 import java.io.FileOutputStream
 import java.io.IOException
@@ -64,7 +65,7 @@ internal class AndroidStreamDownloader(private val media: YouTubeMediaService) :
             connection.instanceFollowRedirects = true
             // bez tego Android sam prosi o gzip i nie podaje długości
             connection.setRequestProperty("Accept-Encoding", "identity")
-            if ("googlevideo.com" in url) connection.setRequestProperty("User-Agent", AndroidYouTubeMediaService.VISIONOS_AGENT)
+            if ("googlevideo.com" in url) connection.setRequestProperty("User-Agent", InnerTubeResolver.VISIONOS_AGENT)
             if (position > 0L && knownTotal != null) connection.setRequestProperty("Range", "bytes=$position-${knownTotal - 1}")
             val status = connection.responseCode
             val append = position > 0L && status == HttpURLConnection.HTTP_PARTIAL

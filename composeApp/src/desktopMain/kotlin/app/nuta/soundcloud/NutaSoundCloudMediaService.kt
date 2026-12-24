@@ -38,7 +38,7 @@ import kotlinx.serialization.json.longOrNull
 /**
  * Desktopowy odpowiednik `AndroidSoundCloudMediaService` — ten sam flow (client_id →
  * search/tracks → transcoding → podpisany CDN URL), ale przez `java.net.http.HttpClient`
- * zamiast `HttpURLConnection`, tak jak `NutaYouTubeMediaService` robi to dla YouTube.
+ * zamiast `HttpURLConnection`.
  * Zweryfikowane ręcznie curlem 22.08.2026 przed napisaniem tego kodu.
  */
 class NutaSoundCloudMediaService(
