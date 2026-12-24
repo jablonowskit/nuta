@@ -128,7 +128,8 @@ class Media3AudioPlayer(
     private val playerListener = object : Player.Listener {
         override fun onPlaybackStateChanged(playbackState: Int) {
             when (playbackState) {
-                Player.STATE_ENDED -> scope.launch { advanceAfterEnd() }
+                // Pusty player po prepare() też zgłasza ENDED, a to nie jest koniec utworu.
+                Player.STATE_ENDED -> if (player.mediaItemCount > 0) scope.launch { advanceAfterEnd() }
                 else -> refreshPlayingState()
             }
         }
@@ -733,9 +734,17 @@ class Media3AudioPlayer(
         startPlayback()
     }
 
+    /** Play ze słuchawek, powiadomienia albo samochodu, gdy w playerze nie ma jeszcze strumienia. */
+    suspend fun playFromSession() {
+        if (awaitingStream) pauseRequested = false else play()
+    }
+
     private suspend fun startPlayback() {
         val track = stateFlow.value.currentTrack ?: return
-        if (stateFlow.value.status == PlayerStatus.PAUSED) { withContext(Dispatchers.Main) { player.play() }; return }
+        if (stateFlow.value.status == PlayerStatus.PAUSED) {
+            val resumed = withContext(Dispatchers.Main) { (player.mediaItemCount > 0).also { if (it) player.play() } }
+            if (resumed) return
+        }
         val job = synchronized(loadLock) {
             val generation = ++playbackGeneration
             loadJob?.cancel()
@@ -1005,7 +1014,7 @@ class Media3AudioPlayer(
         }
     }
 
-    private companion object {
+    internal companion object {
         const val PREFETCH_LIMIT = 5
         /** ~13 s Opus przy 160 kb/s — z zapasem na start, zanim dociągnie się reszta z sieci. */
         const val PRELOAD_BYTES = 256 * 1024

@@ -335,6 +335,15 @@ object AppServices {
         if (networkCallback != null) return
         val cm = context.getSystemService(ConnectivityManager::class.java) ?: return
         val callback = object : ConnectivityManager.NetworkCallback() {
+            // Przy zablokowanym ekranie system potrafi odciąć aplikację od działającej sieci — wtedy
+            // po odblokowaniu nie ma onAvailable, jest tylko ta zmiana.
+            private var blocked = false
+            override fun onBlockedStatusChanged(network: Network, blocked: Boolean) {
+                val unblocked = this.blocked && !blocked
+                this.blocked = blocked
+                if (unblocked) onAvailable(network)
+            }
+
             override fun onAvailable(network: Network) {
                 logger.info("Playback", "network_available", "Sieć dostępna — sygnał odświeżenia")
                 _networkResumed.tryEmit(Unit)

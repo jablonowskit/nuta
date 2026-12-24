@@ -49,6 +49,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.launch
 
 class PlaybackService : MediaLibraryService() {
     private var mediaSession: MediaLibrarySession? = null
@@ -171,7 +172,7 @@ class PlaybackService : MediaLibraryService() {
                 return Futures.immediateFuture(SessionResult(SessionResult.RESULT_SUCCESS))
             }
         }
-        mediaSession = MediaLibrarySession.Builder(this, QueueAwarePlayer(player), callback)
+        mediaSession = MediaLibrarySession.Builder(this, QueueAwarePlayer(player, ::playFromQueue), callback)
             .setBitmapLoader(CacheBitmapLoader(DataSourceBitmapLoader(this)))
             .setSessionActivity(openAppIntent)
             .build()
@@ -292,7 +293,29 @@ class PlaybackService : MediaLibraryService() {
         }
     }
 
-    private class QueueAwarePlayer(player: Player) : ForwardingPlayer(player) {
+    private fun playFromQueue() {
+        carScope.launch {
+            runCatching { AppServices.awaitPlayer().playFromSession() }.onFailure { error ->
+                AppServices.logger.warn("Playback", "session_play_failed", "Nie udało się wznowić kolejki przyciskiem", fields = mapOf(
+                    "reason" to (error.message ?: error::class.simpleName.orEmpty()),
+                ))
+            }
+        }
+    }
+
+    private class QueueAwarePlayer(player: Player, private val playFromQueue: () -> Unit) : ForwardingPlayer(player) {
+        /**
+         * Po starcie aplikacji player jest pusty (albo trzyma atrapę na czas szukania strumienia), a
+         * kolejkę zna tylko [Media3AudioPlayer]. Zwykłe prepare() + play() z przycisku słuchawek
+         * kończyło się wtedy stanem ENDED, czyli przeskokiem na następny utwór, i błędem odczytu
+         * atrapy; dźwięk ruszał po ~6 s (24.12.2026).
+         */
+        private fun hasStream(): Boolean =
+            mediaItemCount > 0 && currentMediaItem?.localConfiguration?.uri?.toString() != Media3AudioPlayer.PendingStreamUri
+
+        override fun prepare() { if (hasStream()) super.prepare() }
+        override fun play() { if (hasStream()) super.play() else playFromQueue() }
+
         override fun getAvailableCommands(): Player.Commands = super.getAvailableCommands().buildUpon()
             .addAll(
                 Player.COMMAND_SEEK_TO_NEXT,
