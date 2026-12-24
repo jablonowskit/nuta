@@ -47,7 +47,10 @@ class OfflineLibraryTest {
     private suspend fun OfflineLibrary.awaitState(condition: (OfflineState) -> Boolean): OfflineState =
         withTimeout(10_000) { state.first(condition) }
 
-    private suspend fun awaitTrue(condition: () -> Boolean) = withTimeout(10_000) { while (!condition()) delay(10) }
+    /** Na Windows plik na moment znika, gdy biblioteka go podmienia — wtedy sprawdzamy jeszcze raz. */
+    private suspend fun awaitTrue(condition: () -> Boolean) = withTimeout(10_000) {
+        while (!(try { condition() } catch (_: java.io.IOException) { false })) delay(10)
+    }
 
     private fun audioFiles() = directory.listFiles().orEmpty().filter { it.name.endsWith(".audio") || it.name.endsWith(".part") }
 
