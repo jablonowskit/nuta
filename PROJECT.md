@@ -37,7 +37,7 @@ Telemetria poza urządzenie jest domyślnie wyłączona. Eksport paczki diagnost
 wymaga świadomej akcji użytkownika i zawiera wyłącznie zredagowane dane.
 
 Awaria zapisu logu nie może zatrzymać odtwarzania. Ta sama zasada dotyczy nieudanego
-scrobbla — utracony wpis w statystykach nie jest powodem, żeby muzyka przestała grać.
+scrobbla — wpis czeka wtedy w trwałej kolejce, a muzyka gra dalej.
 
 ## Istotne ograniczenia
 
@@ -46,8 +46,8 @@ scrobbla — utracony wpis w statystykach nie jest powodem, żeby muzyka przesta
   blocker: [`docs/sabr-blocker/`](docs/sabr-blocker/).
 - **Protokół Web Playera Spotify jest niepubliczny** — może przestać działać bez
   ostrzeżenia i podlega regulaminowi Spotify.
-- **Dwa resolvery YouTube** (androidowy i desktopowy) to osobny kod, nie wspólny —
-  mogą się rozjechać i trzeba je poprawiać niezależnie.
+- **`visitorData` decyduje o dostępie do dźwięku YouTube** — z częścią identyfikatorów CDN
+  odrzuca pliki (HTTP 403). Szczegóły w KDoc `InnerTubeResolver`, wspólnego dla obu platform.
 - **Publiczna dystrybucja** wymaga ponownej oceny wobec regulaminów Spotify i YouTube
   przed publikacją.
 - **Energooszczędność na Androidzie** jest wymogiem, nie życzeniem: natywne odtwarzanie

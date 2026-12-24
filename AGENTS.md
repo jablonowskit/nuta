@@ -50,10 +50,10 @@ Media3 + systemowy WebView); desktop używa `mpv` przez JSON IPC i jest odłożo
 
 - `:composeApp` — kod wspólny KMP (`commonMain`, `androidMain`, `desktopMain`): UI,
   abstrakcje odtwarzania, klienci Spotify/ListenBrainz/MusicBrainz, scrobbler,
-  desktopowy resolver YouTube (`NutaYouTubeMediaService`) i player (`MpvAudioPlayer`).
+  wspólny resolver YouTube (`InnerTubeResolver`) i desktopowy player (`MpvAudioPlayer`).
 - `:androidApp` — warstwa androidowa: `Media3AudioPlayer`, `PlaybackService`
-  (MediaSessionService), `AndroidYouTubeMediaService` (osobny resolver InnerTube,
-  niezależny od desktopowego — **mogą się rozjechać**), `YtEjsSolver`,
+  (MediaSessionService), `androidYouTubeResolver` (wspólny resolver
+  z wyborem jakości zależnym od sieci), `YtEjsSolver`,
   `LoudnessAudioProcessor`.
 
 ## Jak weryfikować zmiany

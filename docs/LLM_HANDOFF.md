@@ -58,7 +58,7 @@ composeApp/src/desktopMain
   SpotifyCookieSessionStore.kt
   SpotifyTestTokenStore.kt
   SpotifyWebSearchRepository.kt
-  NutaYouTubeMediaService.kt
+  DesktopYouTubeResolver.kt
   MpvAudioPlayer.kt
 
 androidApp
@@ -303,7 +303,7 @@ Alternatywa pewniejsza od flagi CLI: ustawienie prefa CEF
 Powyższe jest niezależne od typu konta. Użytkownik testuje na **darmowym koncie**
 (Web Player). Przepływ `/api/token` i challenge są identyczne dla free i Premium,
 więc typ konta nie wpływa na błąd 400. Premium nie jest potrzebne — audio w Nuta
-i tak pochodzi z YouTube (`NutaYouTubeMediaService` + `MpvAudioPlayer`), nie ze
+i tak pochodzi z YouTube (`InnerTubeResolver` + `MpvAudioPlayer`), nie ze
 Spotify.
 
 ### Rekomendacja docelowa

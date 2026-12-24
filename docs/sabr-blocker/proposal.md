@@ -9,6 +9,7 @@
   "2026-08-22 late update" at the end of this file for the real story and
   why the section below is kept only as a cautionary tale about a
   convincing-but-wrong root cause.
+- **2026-12-24: random 403s traced to `visitorData`, see the last section.**
 - Date opened: 2026-08-22, both root causes found and fixed same day
 - Affects: `youtube-audio-source` (Android side; desktop resolver
   `NutaYouTubeMediaService` not yet re-tested against this but almost
@@ -438,3 +439,24 @@ happens, `VISIONOS` (and, if it ever comes back, `ANDROID_VR`) are the
 only viable profiles precisely because they're the ones YouTube hasn't
 yet forced onto SABR.
 again later.
+
+## 2026-12-24 update: random 403s depend on `visitorData`
+
+Desktop re-tested with curl: `WEB` → `UNPLAYABLE`, `WEB_EMBEDDED_PLAYER` → `ERROR`, zero
+formats. Desktop now shares the `VISIONOS` resolver with Android (`InnerTubeResolver`).
+
+`VISIONOS` itself fails for some `visitorData` values. `/player` answers `OK` with normal
+URLs, but the CDN serves only the start of the file (somewhere between 0.5 and 2 MB) and
+returns 403 for everything else, including requests without `Range`.
+
+What did not change the result: a newly minted URL, waiting up to 11 s, the User-Agent,
+header `Range` vs. the `&range=` URL parameter, bounded vs. open ranges, chunk size.
+What did: a different `visitorData`. The verdict stays the same for a given value.
+
+- Requesting the last 2 bytes predicted full access in 32 of 32 checks (16 values, 2 videos).
+- Rejected: 1 of 8 values from the watch page, 5 of 8 from `sw.js_data` in the same run.
+- `dQw4w9WgXcQ` was never blocked, so it is useless as the only test video.
+- Without `visitorData`, two of three videos returned `LOGIN_REQUIRED`.
+
+This likely explains why the August experiments kept contradicting each other: every run
+used a new `visitorData`. That link is an inference; the old runs did not record it.

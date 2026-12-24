@@ -21,7 +21,12 @@ serwisu — utwór zaliczany jest po przesłuchaniu połowy długości albo po
 4 minutach (reguła ListenBrainz), a w trakcie odtwarzania profil pokazuje
 „słucham teraz". To warunek działania rekomendacji: ListenBrainz generuje
 `cf/recommendation` oraz playlisty Daily/Weekly Jams wyłącznie z historii
-odsłuchań. W trybie Spotify nie wysyłamy niczego.
+odsłuchań. W trybie Spotify nie wysyłamy niczego. Odsłuchania bez internetu czekają
+na urządzeniu i wysyłają się po powrocie sieci, z właściwym czasem.
+
+Gdy gra zła wersja utworu, można wskazać inny film YouTube: „Wybierz inną wersję”
+w menu utworu, a dla bieżącego przytrzymanie tytułu w playerze (telefon) albo „⇄”
+(szerokie okno). Wybór jest pamiętany.
 
 Na Androidzie utwory można **pobrać do słuchania bez internetu**: „Pobierz" w menu
 utworu (przytrzymanie) albo „Pobierz wszystkie" na playliście i w ulubionych.
@@ -170,6 +175,10 @@ uruchamia się przy każdym pushu i buduje:
 - **`build-android-apk`** — podpisany `:androidApp:assembleRelease`; artefakt
   `nuta-android-apk`. Wymaga sekretów keystore w GitHub Actions Secrets.
 
+Osobny workflow [`youtube-canary.yml`](.github/workflows/youtube-canary.yml) codziennie
+sprawdza na żywo, czy resolver YouTube nadal daje dźwięk. To samo lokalnie: ustaw
+`NUTA_LIVE_YOUTUBE=1` przed `scripts\check-desktop.ps1`.
+
 Job Linux (AppImage + test GUI przez noVNC) jest zakomentowany i można go
 przywrócić w razie potrzeby.
 
@@ -186,13 +195,13 @@ DataSourceSelectingRepository — wybiera Spotify albo ListenBrainz (ustawienie 
       ↓
 SourceSelectingMediaService   — wybiera YouTube albo SoundCloud (ustawienie AudioSource,
       ↓                         AUTO = YouTube z fallbackiem na SoundCloud po błędzie)
-  YouTubeMediaService          — własne wyszukiwanie YouTube, ranking i strumień audio-only
+  InnerTubeResolver            — wspólne wyszukiwanie YouTube, ranking i strumień audio-only
   SoundCloudMediaService       — nieoficjalne publiczne API SoundCloud
       ↓
 AudioPlayer                   — Media3 (Android) / mpv przez IPC (desktop) / Fake (testy GUI)
       ↓
 Normalizacja głośności        — działa na samym sygnale audio, niezależnie od źródła:
-                                 mpv filtr `loudnorm` (desktop) / `LoudnessEnhancer` (Android)
+                                 mpv filtr `loudnorm` (desktop) / `LoudnessAudioProcessor` (Android)
 ```
 
 Obok tej ścieżki działa `ListenBrainzScrobbler` — obserwuje `AudioPlayer.state`
@@ -215,7 +224,7 @@ composeApp/src/commonMain   — modele, kontrakty, UI Compose, logging, dane dem
                                listenbrainz/, musicbrainz/, net/ (expect/actual HTTP fetch)
 composeApp/src/desktopMain  — Spotify/YouTube/SoundCloud dla desktopu, MpvAudioPlayer
 androidApp                  — logowanie WebView, repozytorium Spotify, YouTube/SoundCloud
-                               media services, Media3 + PlaybackService (LoudnessEnhancer)
+                               media services, Media3 + PlaybackService (LoudnessAudioProcessor)
 native/spotify-login        — helper logowania WebView2 dla Windows (C#)
 ```
 
@@ -251,4 +260,4 @@ z regulaminami Spotify i YouTube.
 
 ## Licencja
 
-Licencja open source zostanie wybrana przed pierwszą publikacją repozytorium.
+GNU General Public License v3.0 — pełna treść w pliku [LICENSE](LICENSE).
