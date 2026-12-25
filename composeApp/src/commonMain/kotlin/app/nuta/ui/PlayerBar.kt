@@ -49,6 +49,7 @@ import app.nuta.AppContainer
 import app.nuta.core.models.PlayerState
 import app.nuta.core.models.PlayerStatus
 import app.nuta.core.models.Track
+import app.nuta.player.SimilarState
 import app.nuta.resources.*
 import app.nuta.ui.theme.LocalNutaPalette
 import androidx.compose.material.DropdownMenu
@@ -68,7 +69,7 @@ private fun CompactTransportRow(
     favoriteLoading: Boolean,
     onToggleLiked: () -> Unit,
     onOpenQueue: () -> Unit,
-    similarModeActive: Boolean,
+    similar: SimilarState,
     onSimilarModeChange: (Boolean) -> Unit,
     // Zwinięty i rozwinięty pasek trzymają "♬+" w tym samym rzędzie co transport
     // (prev/play/next/like/shuffle). Wcześniej w rozwiniętym trybie żył osobno przy
@@ -78,8 +79,6 @@ private fun CompactTransportRow(
     val palette = LocalNutaPalette.current
     val scope = rememberCoroutineScope()
     val track = state.currentTrack
-    var radioLoading by remember { mutableStateOf(false) }
-    var radioError by remember { mutableStateOf<String?>(null) }
     BoxWithConstraints(Modifier.fillMaxWidth()) {
         val buttonSize = if (maxWidth < 360.dp) 36.dp else 40.dp
         Column(Modifier.fillMaxWidth()) {
@@ -137,42 +136,24 @@ private fun CompactTransportRow(
             if (showSimilarButton) {
                 Box(
                     Modifier.size(buttonSize)
-                        .background(if (similarModeActive) palette.primaryVariant else Color.Transparent, RoundedCornerShape(6.dp))
-                        .clickable(enabled = track != null && !radioLoading) {
-                            if (similarModeActive) onSimilarModeChange(false) else track?.let { seed ->
-                                scope.launch {
-                                    radioLoading = true
-                                    radioError = null
-                                    try {
-                                        val recommendations = container.spotifyRepository.getTrackRadio(seed)
-                                        val additions = recommendations.filterNot { candidate -> state.queue.any { it.id == candidate.id } }
-                                        if (state.queue.isEmpty()) container.audioPlayer.setQueue(listOf(seed) + additions, 0)
-                                        else container.audioPlayer.appendToQueue(additions)
-                                        onSimilarModeChange(true)
-                                        onOpenQueue()
-                                    } catch (error: CancellationException) {
-                                        throw error
-                                    } catch (error: Throwable) {
-                                        radioError = error.message ?: "Nie udało się pobrać podobnych utworów"
-                                    } finally {
-                                        radioLoading = false
-                                    }
-                                }
-                            }
+                        .background(if (similar.active) palette.primaryVariant else Color.Transparent, RoundedCornerShape(6.dp))
+                        .clickable(enabled = track != null) {
+                            onSimilarModeChange(!similar.active)
+                            if (!similar.active) onOpenQueue()
                         },
                     contentAlignment = Alignment.Center,
                 ) {
                     Text(
-                        if (radioLoading) "…" else "♬+",
-                        color = if (similarModeActive) Color.White else if (track != null) MaterialTheme.colors.primary else palette.onMuted,
+                        if (similar.loading) "…" else "♬+",
+                        color = if (similar.active) Color.White else if (track != null) MaterialTheme.colors.primary else palette.onMuted,
                         fontSize = 18.sp,
                         fontWeight = FontWeight.Bold,
                     )
                 }
             }
         }
-        radioError?.let {
-            Text(it, color = palette.danger, fontSize = 10.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        similar.error?.let {
+            Text("${stringResource(Res.string.radio_failed_prefix)} $it", color = palette.danger, fontSize = 10.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
         }
     }
@@ -182,7 +163,7 @@ private fun CompactTransportRow(
 internal fun CompactPlayerBar(
     state: PlayerState,
     container: AppContainer,
-    similarModeActive: Boolean,
+    similar: SimilarState,
     onSimilarModeChange: (Boolean) -> Unit,
     onOpenQueue: () -> Unit,
     isLiked: Boolean,
@@ -344,6 +325,7 @@ internal fun CompactPlayerBar(
                     Text(it, color = palette.muted, fontSize = 10.sp, maxLines = 1, modifier = Modifier.padding(start = 4.dp))
                 }
             }
+            track?.let { VersionButton(it, Modifier.padding(end = 16.dp, top = 5.dp, bottom = 5.dp)) }
         }
         // w pionie: tytuł zostaje szeroki na długie nazwy
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
@@ -353,7 +335,7 @@ internal fun CompactPlayerBar(
         }
     }
     if (lyricsVisible) LyricsPanel(track, state.positionMs, Modifier.fillMaxWidth().height(240.dp))
-    CompactTransportRow(state, container, isLiked, favoriteLoading, onToggleLiked, onOpenQueue, similarModeActive, onSimilarModeChange)
+    CompactTransportRow(state, container, isLiked, favoriteLoading, onToggleLiked, onOpenQueue, similar, onSimilarModeChange)
     Row(Modifier.fillMaxWidth().height(38.dp), verticalAlignment = Alignment.CenterVertically) {
         Text(formatTime(state.positionMs), color = palette.muted, fontSize = 10.sp)
         PositionSlider(
@@ -495,7 +477,7 @@ private fun streamDescription(state: PlayerState): String = state.streamBitrate?
 internal fun PlayerBar(
     state: PlayerState,
     container: AppContainer,
-    similarModeActive: Boolean,
+    similar: SimilarState,
     onSimilarModeChange: (Boolean) -> Unit,
     onOpenQueue: () -> Unit,
     isLiked: Boolean,
@@ -535,13 +517,6 @@ internal fun PlayerBar(
         }
         return
     }
-    var radioLoading by remember { mutableStateOf(false) }
-    var radioMessage by remember { mutableStateOf<String?>(null) }
-    var radioMessageIsError by remember { mutableStateOf(false) }
-    val radioDisabledLabel = stringResource(Res.string.radio_disabled)
-    val radioAddedPrefix = stringResource(Res.string.radio_added_prefix)
-    val radioFailedPrefix = stringResource(Res.string.radio_failed_prefix)
-    val unknownErrorLabel = stringResource(Res.string.unknown_error)
     Row(
         Modifier.fillMaxWidth().height(82.dp).background(palette.chrome).padding(horizontal = 18.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -586,44 +561,17 @@ internal fun PlayerBar(
         Spacer(Modifier.width(6.dp))
         OutlinedButton(
             onClick = {
-                if (similarModeActive) {
-                    onSimilarModeChange(false)
-                    radioMessage = radioDisabledLabel
-                    radioMessageIsError = false
-                    return@OutlinedButton
-                }
-                val seed = track ?: return@OutlinedButton
-                scope.launch {
-                    radioLoading = true
-                    radioMessage = null
-                    try {
-                            val recommendations = container.spotifyRepository.getTrackRadio(seed)
-                            val queue = recommendations
-                            val additions = recommendations.filterNot { candidate -> state.queue.any { it.id == candidate.id } }
-                            if (state.queue.isEmpty()) container.audioPlayer.setQueue(listOf(seed) + additions, 0)
-                            else container.audioPlayer.appendToQueue(additions)
-                            radioMessage = "$radioAddedPrefix ${queue.size}"
-                            radioMessageIsError = false
-                            onSimilarModeChange(true)
-                            onOpenQueue()
-                    } catch (error: kotlinx.coroutines.CancellationException) {
-                        throw error
-                    } catch (error: Throwable) {
-                        radioMessage = "$radioFailedPrefix ${error.message ?: unknownErrorLabel}"
-                        radioMessageIsError = true
-                    } finally {
-                        radioLoading = false
-                    }
-                }
+                onSimilarModeChange(!similar.active)
+                if (!similar.active) onOpenQueue()
             },
-            enabled = track != null && !radioLoading,
+            enabled = track != null,
             modifier = Modifier.size(74.dp),
             contentPadding = PaddingValues(0.dp),
             colors = ButtonDefaults.outlinedButtonColors(
-                backgroundColor = if (similarModeActive) palette.primaryVariant else Color.Transparent,
-                contentColor = if (similarModeActive) Color.White else MaterialTheme.colors.primary,
+                backgroundColor = if (similar.active) palette.primaryVariant else Color.Transparent,
+                contentColor = if (similar.active) Color.White else MaterialTheme.colors.primary,
             ),
-        ) { Text(if (radioLoading) "…" else "♬+", fontSize = 22.sp) }
+        ) { Text(if (similar.loading) "…" else "♬+", fontSize = 22.sp) }
         Spacer(Modifier.width(18.dp))
         Text(formatTime(state.positionMs), color = palette.muted, fontSize = 11.sp)
         PositionSlider(
@@ -635,7 +583,7 @@ internal fun PlayerBar(
         Text(formatTime(state.durationMs), color = palette.muted, fontSize = 11.sp)
         Spacer(Modifier.width(8.dp))
         MusicVideoButton(track)
-        VersionButton(track)
+        track?.let { VersionButton(it, Modifier.padding(iconPadding(compact = false))) }
         LyricsToggleButton(lyricsVisible, onLyricsVisibleChange)
         SleepTimerButton(container)
         Spacer(Modifier.width(6.dp))
@@ -650,9 +598,14 @@ internal fun PlayerBar(
             color = if (state.status == PlayerStatus.ERROR) palette.danger else MaterialTheme.colors.primary,
             fontSize = 11.sp,
         )
-        radioMessage?.let {
+        val similarMessage = when {
+            similar.error != null -> "${stringResource(Res.string.radio_failed_prefix)} ${similar.error}"
+            similar.added != null -> "${stringResource(Res.string.radio_added_prefix)} ${similar.added}"
+            else -> null
+        }
+        similarMessage?.let {
             Spacer(Modifier.width(8.dp))
-            Text(it, color = if (radioMessageIsError) palette.danger else palette.success, fontSize = 11.sp, maxLines = 1)
+            Text(it, color = if (similar.error != null) palette.danger else palette.success, fontSize = 11.sp, maxLines = 1)
         }
     }
 }

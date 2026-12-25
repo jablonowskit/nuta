@@ -217,21 +217,11 @@ internal fun iconPadding(compact: Boolean): PaddingValues =
 internal fun shareTrack(container: AppContainer, track: Track) =
     shareText(trackShareText(track, container.playbackSettings.settings.value.dataSource))
 
-/**
- * „Graj podobne”: kolejka = ten utwór + radio od niego. Najpierw pobieramy radio, potem
- * startujemy — gdyby utwór ruszył sam, QueueContinuation (ostatni w kolejce) dokładałby
- * równolegle drugie radio.
- */
+/** „Graj podobne”: kolejka = ten utwór, a resztę dokłada włączony tryb ♬+. */
 internal suspend fun startTrackRadio(container: AppContainer, track: Track) {
-    val radio = try {
-        container.spotifyRepository.getTrackRadio(track)
-    } catch (error: CancellationException) {
-        throw error
-    } catch (error: Throwable) {
-        container.logger.warn("TrackRadio", "radio_failed", "Nie udało się pobrać podobnych utworów", fields = mapOf("reason" to (error.message ?: "unknown")))
-        emptyList()
-    }
-    container.audioPlayer.setQueue(listOf(track) + radio.filterNot { it.id == track.id }, 0)
+    container.queueContinuation.setSimilarMode(false)
+    container.audioPlayer.setQueue(listOf(track), 0)
+    container.queueContinuation.setSimilarMode(true)
     container.audioPlayer.play()
 }
 

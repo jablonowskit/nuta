@@ -31,7 +31,7 @@ data class AppContainer(
     val listenBrainzTokenUnreadable: () -> Boolean = { false },
     /** Jeden na proces, przekazywany do każdego nowego kontenera — patrz [SleepTimer]. */
     val sleepTimer: SleepTimer = SleepTimer(player = { audioPlayer }),
-    /** Jak [sleepTimer]: jeden na proces, żyje poza UI (tryb podobnych ♬+ i „Graj dalej”). */
+    /** Jak [sleepTimer]: jeden na proces, żyje poza UI (tryb podobnych ♬+). */
     val queueContinuation: QueueContinuation = QueueContinuation(playbackSettings, { spotifyRepository }, logger),
     /** Aktualizacja z GitHuba — tylko Android (desktop: null, sekcja w Ustawieniach się nie pokazuje). */
     val appUpdater: AppUpdater? = null,

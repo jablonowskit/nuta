@@ -102,7 +102,6 @@ class FilePlaybackSettingsStore(
             listenBrainzUsername = root["listenBrainzUsername"]?.jsonPrimitive?.contentOrNull ?: defaults.listenBrainzUsername,
             listenBrainzApiToken = loadTokenAndMigrate(root["listenBrainzApiToken"]?.jsonPrimitive?.contentOrNull),
             prefetchEnabled = root["prefetchEnabled"]?.jsonPrimitive?.boolean ?: defaults.prefetchEnabled,
-            autoContinue = root["autoContinue"]?.jsonPrimitive?.boolean ?: defaults.autoContinue,
             equalizer = root["equalizer"]?.jsonPrimitive?.contentOrNull?.let(::enumOrNull) ?: defaults.equalizer,
             playerCollapsed = root["playerCollapsed"]?.jsonPrimitive?.boolean ?: defaults.playerCollapsed,
             cacheSizeMb = root["cacheSizeMb"]?.jsonPrimitive?.int ?: defaults.cacheSizeMb,
@@ -138,7 +137,6 @@ class FilePlaybackSettingsStore(
                 put("dataSource", value.dataSource.name)
                 put("listenBrainzUsername", value.listenBrainzUsername)
                 put("prefetchEnabled", value.prefetchEnabled)
-                put("autoContinue", value.autoContinue)
                 put("equalizer", value.equalizer.name)
                 put("playerCollapsed", value.playerCollapsed)
                 put("cacheSizeMb", value.cacheSizeMb)

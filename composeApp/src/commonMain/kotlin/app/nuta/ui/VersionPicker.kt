@@ -49,16 +49,17 @@ internal fun VersionMenuItem(track: Track, onDone: () -> Unit) {
     DropdownMenuItem(onClick = { onDone(); open(track) }) { Text(stringResource(Res.string.version_menu)) }
 }
 
-/** „⇄” w szerokim playerze; na telefonie to samo daje przytrzymanie tytułu. */
+/** Napis zamiast znaku: „⇄” oznacza w playerze losową kolejność. */
 @Composable
-internal fun VersionButton(track: Track?) {
+internal fun VersionButton(track: Track, modifier: Modifier = Modifier) {
     val open = LocalVersionPicker.current ?: return
     Text(
-        "⇄",
-        color = if (track != null) MaterialTheme.colors.primary else LocalNutaPalette.current.muted,
-        fontSize = 15.sp,
+        stringResource(Res.string.version_button),
+        color = MaterialTheme.colors.primary,
+        fontSize = 12.sp,
         fontWeight = FontWeight.Bold,
-        modifier = Modifier.clickable(enabled = track != null) { track?.let(open) }.padding(iconPadding(compact = false)),
+        maxLines = 1,
+        modifier = Modifier.clickable { open(track) }.then(modifier),
     )
 }
 
@@ -91,7 +92,7 @@ internal fun VersionPickerDialog(
         onDismissRequest = onDismiss,
         title = { Text(stringResource(Res.string.version_title, track.title)) },
         text = {
-            Column {
+            Column(Modifier.fixedDialogBaseline()) {
                 ScrollableLazyColumn(Modifier.fillMaxWidth().height(320.dp)) {
                     item {
                         VersionRow(selected == null, stringResource(Res.string.version_automatic), stringResource(Res.string.version_automatic_desc)) { selected = null }

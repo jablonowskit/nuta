@@ -55,8 +55,6 @@ data class YouTubePlaybackSettings(
     val listenBrainzApiToken: String = "",
     /** Eksperymentalne: rozwiązuj strumień dla widocznych utworów zanim użytkownik kliknie play. */
     val prefetchEnabled: Boolean = false,
-    /** Na ostatnim utworze kolejki dokładaj podobne, zamiast kończyć (patrz QueueContinuation). */
-    val autoContinue: Boolean = true,
     val equalizer: EqualizerPreset = EqualizerPreset.OFF,
     /** Pasek playera jest zawsze widoczny; to pole trzyma tylko stan zwinięcia do wąskiego paska. */
     val playerCollapsed: Boolean = false,
@@ -74,7 +72,7 @@ data class YouTubePlaybackSettings(
         "loudnessNormalization=$loudnessNormalization, youtubeClientProfile=$youtubeClientProfile, " +
         "audioSource=$audioSource, dataSource=$dataSource, listenBrainzUsername=$listenBrainzUsername, " +
         "listenBrainzApiToken=${if (listenBrainzApiToken.isBlank()) "" else "[REDACTED]"}, " +
-        "prefetchEnabled=$prefetchEnabled, autoContinue=$autoContinue, equalizer=$equalizer, playerCollapsed=$playerCollapsed, cacheSizeMb=$cacheSizeMb, " +
+        "prefetchEnabled=$prefetchEnabled, equalizer=$equalizer, playerCollapsed=$playerCollapsed, cacheSizeMb=$cacheSizeMb, " +
         "cassetteBackground=$cassetteBackground, loadCovers=$loadCovers, theme=$theme, downloadOnWifiOnly=$downloadOnWifiOnly)"
 }
 

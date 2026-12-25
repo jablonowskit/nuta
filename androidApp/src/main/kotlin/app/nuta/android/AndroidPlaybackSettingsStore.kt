@@ -44,7 +44,6 @@ class AndroidPlaybackSettingsStore(
             .putString("dataSource", validated.dataSource.name)
             .putString("listenBrainzUsername", validated.listenBrainzUsername)
             .putBoolean("prefetchEnabled", validated.prefetchEnabled)
-            .putBoolean("autoContinue", validated.autoContinue)
             .putString("equalizer", validated.equalizer.name)
             .putBoolean("playerCollapsed", validated.playerCollapsed)
             .putInt("cacheSizeMb", validated.cacheSizeMb)
@@ -71,7 +70,6 @@ class AndroidPlaybackSettingsStore(
         listenBrainzUsername = preferences.getString("listenBrainzUsername", "") ?: "",
         listenBrainzApiToken = readTokenAndMigrate(),
         prefetchEnabled = preferences.getBoolean("prefetchEnabled", false),
-        autoContinue = preferences.getBoolean("autoContinue", true),
         equalizer = enumValue(preferences.getString("equalizer", null), EqualizerPreset.OFF),
         playerCollapsed = preferences.getBoolean("playerCollapsed", false),
         cacheSizeMb = preferences.getInt("cacheSizeMb", 150).coerceIn(25, 500),

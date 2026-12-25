@@ -120,7 +120,6 @@
     <string name="status_playing">playing</string>
     <string name="status_paused">paused</string>
     <string name="status_error">error</string>
-    <string name="radio_disabled">Auto-similar disabled</string>
     <string name="radio_added_prefix">Similar tracks added:</string>
     <string name="radio_failed_prefix">Could not find similar tracks:</string>
 
@@ -157,6 +156,7 @@
     <string name="track_radio">Play similar</string>
     <string name="share_track">Share</string>
     <string name="music_video">Music video (YouTube)</string>
+    <string name="version_button">Other version</string>
     <string name="version_menu">Choose another version</string>
     <string name="version_title">Version: %1$s</string>
     <string name="version_automatic">Automatic</string>
@@ -186,8 +186,6 @@
     <string name="history_loading">Loading…</string>
     <string name="lyrics_instrumental">Instrumental</string>
     <string name="lyrics_failed">Couldn't load lyrics</string>
-    <string name="auto_continue_title">Keep playing</string>
-    <string name="auto_continue_desc">When the last track of the queue is playing, add similar tracks so the music doesn't stop.</string>
     <string name="add_to_playlist_menu">Add to playlist…</string>
     <string name="filter_liked">Filter by title or artist</string>
     <string name="queue_drag_handle">Drag to reorder</string>

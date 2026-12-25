@@ -21,12 +21,18 @@ serwisu — utwór zaliczany jest po przesłuchaniu połowy długości albo po
 4 minutach (reguła ListenBrainz), a w trakcie odtwarzania profil pokazuje
 „słucham teraz". To warunek działania rekomendacji: ListenBrainz generuje
 `cf/recommendation` oraz playlisty Daily/Weekly Jams wyłącznie z historii
-odsłuchań. W trybie Spotify nie wysyłamy niczego. Odsłuchania bez internetu czekają
+odsłuchań. W trybie Spotify nie zgłaszamy odsłuchań. Odsłuchania bez internetu czekają
 na urządzeniu i wysyłają się po powrocie sieci, z właściwym czasem.
 
 Gdy gra zła wersja utworu, można wskazać inny film YouTube: „Wybierz inną wersję”
-w menu utworu, a dla bieżącego przytrzymanie tytułu w playerze (telefon) albo „⇄”
-(szerokie okno). Wybór jest pamiętany.
+w menu utworu, a dla bieżącego „Inna wersja” w rozwiniętym playerze.
+Wybór jest pamiętany.
+
+**Podobne utwory** dokłada do kolejki tylko przycisk „♬+” (albo „Graj podobne” w menu
+utworu, które go włącza): od razu po włączeniu, a potem gdy zostają najwyżej 3 utwory.
+Podobieństwo liczy się od pięciu utworów kolejki naraz, z sesji słuchaczy ListenBrainz.
+Dotyczy to także trybu Spotify, więc „♬+” wysyła do publicznego API ListenBrainz tytuły,
+wykonawców i albumy (bez konta i tokenu).
 
 Na Androidzie utwory można **pobrać do słuchania bez internetu**: „Pobierz" w menu
 utworu (przytrzymanie) albo „Pobierz wszystkie" na playliście i w ulubionych.

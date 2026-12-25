@@ -371,7 +371,7 @@ class ListenBrainzRepository(
         // rezygnować, doszukujemy MBID artysty przez MusicBrainz po tytule/wykonawcy,
         // tak jak resolveMbid robi to już dla polubień.
         val artistMbid = seed.artistMbid ?: seed.artists.firstOrNull()?.takeIf(String::isNotBlank)?.let { artistName ->
-            musicBrainz.search("$artistName ${seed.title}").tracks.firstOrNull { it.title.equals(seed.title, ignoreCase = true) }?.artistMbid
+            artistMbidFrom(musicBrainz.searchTracks("$artistName ${seed.title}"), artistName, seed.title)
         }
         if (artistMbid == null) {
             logger.warn("ListenBrainz", "missing_artist_mbid", "Brak MBID artysty w utworze-ziarnie — nie można zbudować promptu lb-radio", fields = mapOf("trackId" to seed.id))
@@ -564,6 +564,20 @@ class ListenBrainzRepository(
     )
 
     internal companion object {
+        /**
+         * MBID wykonawcy z wyników wyszukiwania. Sam wykonawca wystarcza: tytuły bywają inne
+         * („- Remastered”, „(feat. …)”), a radio i tak liczy się od wykonawcy. Zgodny sam tytuł
+         * to ostateczność, bo może należeć do kogoś innego.
+         */
+        fun artistMbidFrom(found: List<Track>, artist: String, title: String): String? {
+            val known = found.filter { it.artistMbid != null }
+            fun Track.byArtist() = artists.firstOrNull().equals(artist, ignoreCase = true)
+            fun Track.sameTitle() = this.title.equals(title, ignoreCase = true)
+            return (known.firstOrNull { it.byArtist() && it.sameTitle() }
+                ?: known.firstOrNull { it.byArtist() }
+                ?: known.firstOrNull { it.sameTitle() })?.artistMbid
+        }
+
         const val SyntheticRecommendationsId = "listenbrainz-recommendations"
         /** 100 wpisów na stronę — 200 stron to 20 000 polubień, znacznie powyżej realnych bibliotek. */
         const val MAX_FEEDBACK_PAGES = 200

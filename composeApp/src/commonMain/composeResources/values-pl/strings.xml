@@ -122,7 +122,6 @@
     <string name="status_playing">odtwarzanie</string>
     <string name="status_paused">pauza</string>
     <string name="status_error">błąd</string>
-    <string name="radio_disabled">Automatyczne podobne wyłączone</string>
     <string name="radio_added_prefix">Dodano podobnych utworów:</string>
     <string name="radio_failed_prefix">Nie udało się znaleźć podobnych:</string>
 
@@ -159,6 +158,7 @@
     <string name="track_radio">Graj podobne</string>
     <string name="share_track">Udostępnij</string>
     <string name="music_video">Teledysk (YouTube)</string>
+    <string name="version_button">Inna wersja</string>
     <string name="version_menu">Wybierz inną wersję</string>
     <string name="version_title">Wersja: %1$s</string>
     <string name="version_automatic">Automatycznie</string>
@@ -188,8 +188,6 @@
     <string name="history_loading">Ładowanie…</string>
     <string name="lyrics_instrumental">Utwór instrumentalny</string>
     <string name="lyrics_failed">Nie udało się pobrać tekstu</string>
-    <string name="auto_continue_title">Graj dalej</string>
-    <string name="auto_continue_desc">Gdy gra ostatni utwór kolejki, dołóż podobne, żeby muzyka nie ucichła.</string>
     <string name="add_to_playlist_menu">Dodaj do playlisty…</string>
     <string name="filter_liked">Szukaj po tytule lub wykonawcy</string>
     <string name="queue_drag_handle">Przeciągnij, by zmienić kolejność</string>

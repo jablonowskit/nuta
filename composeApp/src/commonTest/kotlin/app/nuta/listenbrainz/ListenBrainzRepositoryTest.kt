@@ -320,6 +320,17 @@ class ListenBrainzRepositoryTest {
     }
 
     @Test
+    fun radioArtistIsFoundDespiteDifferentTitle() {
+        fun found(title: String, artist: String, mbid: String?) =
+            app.nuta.core.models.Track(title + artist, title, listOf(artist), "", 1, artistMbid = mbid)
+        val results = listOf(found("True Faith", "Cover Band", "cover"), found("True Faith", "New Order", "new-order"))
+        assertEquals("new-order", ListenBrainzRepository.artistMbidFrom(results, "New Order", "True Faith"))
+        assertEquals("new-order", ListenBrainzRepository.artistMbidFrom(results, "new order", "True Faith - 2011 Remaster"))
+        assertEquals("cover", ListenBrainzRepository.artistMbidFrom(results, "Ktoś", "True Faith"))
+        assertNull(ListenBrainzRepository.artistMbidFrom(results, "Ktoś", "Inny"))
+    }
+
+    @Test
     fun jspfTrackToleratesMissingExtensionAndFields() {
         // lb-radio potrafi zwrócić element bez `extension` — wtedy artistMbid zostaje null,
         // a getTrackRadio dociąga go przez MusicBrainz (patrz fallback w getTrackRadio).

@@ -293,7 +293,7 @@ private fun NutaAppContent(container: AppContainer) {
         var likedRetryGeneration by remember { mutableStateOf(0) }
         var likedError by remember { mutableStateOf<String?>(null) }
         // Stan trybu podobnych (♬+) żyje w QueueContinuation — dokładanie działa też przy zgaszonym ekranie.
-        val similarModeActive by container.queueContinuation.similarMode.collectAsState()
+        val similar by container.queueContinuation.state.collectAsState()
         var lyricsVisible by rememberSaveable { mutableStateOf(false) }
         var currentTrackLiked by remember { mutableStateOf(false) }
         // tylko stan ręcznego kliknięcia — celowo NIE dzielony z tłowym sprawdzaniem "czy polubione"
@@ -677,7 +677,7 @@ private fun NutaAppContent(container: AppContainer) {
                 if (compact) {
                     if (showPlayerBar) {
                         Divider(color = LocalNutaPalette.current.divider)
-                        CompactPlayerBar(playerState, container, similarModeActive, container.queueContinuation::setSimilarMode, openQueue, displayedTrackLiked, favoriteLoading, toggleCurrentTrackLiked, playbackSettings.playerCollapsed, setCollapsed, lyricsVisible, { lyricsVisible = it })
+                        CompactPlayerBar(playerState, container, similar, container.queueContinuation::setSimilarMode, openQueue, displayedTrackLiked, favoriteLoading, toggleCurrentTrackLiked, playbackSettings.playerCollapsed, setCollapsed, lyricsVisible, { lyricsVisible = it })
                     }
                     BottomNavigation(destination) { navigate(it) }
                 } else if (showPlayerBar) {
@@ -690,7 +690,7 @@ private fun NutaAppContent(container: AppContainer) {
                     PlayerBar(
                         state = playerState,
                         container = container,
-                        similarModeActive = similarModeActive,
+                        similar = similar,
                         onSimilarModeChange = container.queueContinuation::setSimilarMode,
                         onOpenQueue = openQueue,
                         isLiked = displayedTrackLiked,
@@ -820,7 +820,7 @@ private fun AddToPlaylistDialog(
         onDismissRequest = onDismiss,
         title = { Text(stringResource(Res.string.add_to_playlist_title, track.title)) },
         text = {
-            Column {
+            Column(Modifier.fixedDialogBaseline()) {
                 if (playlists.isEmpty()) {
                     Text(stringResource(Res.string.no_playlists), color = LocalNutaPalette.current.muted, fontSize = 13.sp)
                 } else {
