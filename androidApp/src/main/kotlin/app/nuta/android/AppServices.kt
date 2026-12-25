@@ -15,6 +15,8 @@ import androidx.media3.session.SessionToken
 import app.nuta.core.logging.LogLevel
 import app.nuta.core.logging.MemoryLogger
 import app.nuta.core.security.SecretValue
+import app.nuta.likes.LikedLinks
+import app.nuta.likes.LikedSync
 import app.nuta.listenbrainz.ListenBrainzRepository
 import app.nuta.listenbrainz.ListenBrainzScrobbler
 import app.nuta.listenbrainz.PendingListens
@@ -91,6 +93,8 @@ object AppServices {
         private set
     lateinit var carLibrary: CarLibrary
         private set
+    lateinit var likedSync: LikedSync
+        private set
     /** Jedna na proces: scrobbler powstaje od nowa przy każdym połączeniu z usługą. */
     private lateinit var pendingListens: PendingListens
 
@@ -166,7 +170,7 @@ object AppServices {
         carLibrary = CarLibrary(
             repository = {
                 if (playbackSettings.settings.value.dataSource == DataSource.LISTENBRAINZ) listenBrainzRepository
-                else SpotifyAndroidRepository(carSpotifyToken(spotifySession), logger, spotifyCache)
+                else SpotifyAndroidRepository(storedSpotifyToken(spotifySession), logger, spotifyCache)
             },
             downloaded = { offlineLibrary.state.value.saved.map { it.track } },
             folderTitle = { id ->
@@ -178,6 +182,20 @@ object AppServices {
                 })
             },
         )
+        val linkPreferences = context.getSharedPreferences("liked-links", Context.MODE_PRIVATE)
+        likedSync = LikedSync(
+            scope, playbackSettings,
+            LikedLinks(
+                load = { linkPreferences.getString("links", "").orEmpty() },
+                save = { linkPreferences.edit().putString("links", it).apply() },
+            ),
+            logger, listenBrainzRepository,
+        ) {
+            storedSpotifyToken(spotifySession)?.let { token ->
+                // odrzucony token nie może wracać z pamięci do końca swojej ważności
+                SpotifyAndroidRepository(token, logger, spotifyCache, onSessionInvalid = { spotifySession.edit().remove("accessToken").apply() })
+            }
+        }
         registerNetworkCallback(context.applicationContext)
         connectController(context.applicationContext, attempt = 0)
     }
@@ -211,8 +229,8 @@ object AppServices {
         scheduleReconnect(ctx, attempt = 0)
     }
 
-    /** Samochód uruchamia samą usługę, bez MainActivity, która normalnie pilnuje sesji Spotify. */
-    private suspend fun carSpotifyToken(preferences: SharedPreferences): SpotifyWebToken? {
+    /** Bez MainActivity, która pilnuje sesji tylko w trybie Spotify: dla samochodu i synchronizacji ulubionych. */
+    private suspend fun storedSpotifyToken(preferences: SharedPreferences): SpotifyWebToken? {
         val saved = preferences.getString("accessToken", null)
         val expiresAt = preferences.getLong("expiresAt", 0L)
         if (!saved.isNullOrBlank() && expiresAt > System.currentTimeMillis() + SpotifyAndroidRepository.TokenExpiryMarginMs) {
@@ -225,7 +243,7 @@ object AppServices {
         } catch (error: CancellationException) {
             throw error
         } catch (error: Exception) {
-            logger.warn("SpotifySession", "car_session_failed", "Brak sesji Spotify dla samochodu", fields = mapOf("reason" to (error::class.simpleName ?: "unknown")))
+            logger.warn("SpotifySession", "stored_session_failed", "Nie udało się odtworzyć sesji Spotify", fields = mapOf("reason" to (error::class.simpleName ?: "unknown")))
             null
         }
     }

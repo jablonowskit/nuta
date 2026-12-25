@@ -36,7 +36,8 @@
 
 Odtwarzacz muzyki w Kotlin Multiplatform. Dwa niezależne przełączniki:
 - **Źródło danych** (`DataSource`): SPOTIFY albo LISTENBRAINZ — metadane, wyszukiwanie,
-  playlisty, ulubione. Każde działa „jakby drugie nie istniało".
+  playlisty, ulubione. Każde działa „jakby drugie nie istniało". Jedyny wyjątek:
+  synchronizacja ulubionych (`likes/LikedSync`), którą włącza użytkownik.
 - **Źródło audio** (`AudioSource`): AUTO / YOUTUBE / SOUNDCLOUD — sam strumień dźwięku.
 
 Spotify: nieoficjalne API Web Playera (OAuth **wykluczony decyzją projektu**; desktop

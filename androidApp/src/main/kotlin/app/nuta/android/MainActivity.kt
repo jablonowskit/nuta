@@ -194,6 +194,7 @@ class MainActivity : ComponentActivity() {
                         appUpdater = AppServices.appUpdater,
                         offline = AppServices.offlineLibrary,
                         trackVersions = AppServices.trackVersions,
+                        likedSync = AppServices.likedSync,
                     )
                 }
                 NutaApp(container)

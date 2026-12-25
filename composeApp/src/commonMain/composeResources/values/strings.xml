@@ -47,6 +47,25 @@
     <string name="liked_empty">No liked songs found</string>
     <string name="liked_play_all">▶ Play all (%1$d)</string>
     <string name="liked_fetch_failed">Could not load liked songs</string>
+    <string name="likes_sync">⇅ Sync</string>
+    <string name="likes_sync_title">Liked songs: Spotify and ListenBrainz</string>
+    <string name="likes_sync_checking">Comparing both lists. The first time may take a few minutes.</string>
+    <string name="likes_sync_same">Both lists match.</string>
+    <string name="likes_sync_add_spotify">Add to Spotify (%1$d)</string>
+    <string name="likes_sync_add_lb">Add to ListenBrainz (%1$d)</string>
+    <string name="likes_sync_remove_spotify">Remove from Spotify (%1$d)</string>
+    <string name="likes_sync_remove_lb">Remove from ListenBrainz (%1$d)</string>
+    <string name="likes_sync_unmatched">No match, skipped (%1$d)</string>
+    <string name="likes_sync_removals">Also carry over removals (%1$d)</string>
+    <string name="likes_sync_suspicious">There are unusually many removals. Check the list before ticking this.</string>
+    <string name="likes_sync_mirror">The heart saves to both services</string>
+    <string name="likes_sync_apply">Save</string>
+    <string name="likes_sync_progress">Saving %1$d of %2$d. You can close this window.</string>
+    <string name="likes_sync_done">Done. Added: %1$d, removed: %2$d, errors: %3$d.</string>
+    <string name="likes_sync_failed">Sync stopped. Everything saved so far is kept.</string>
+    <string name="likes_sync_need_spotify">No Spotify session. Switch the data source to Spotify, sign in and try again.</string>
+    <string name="likes_sync_need_lb">Enter your ListenBrainz username and token in Settings.</string>
+    <string name="close">Close</string>
 
     <!-- Search -->
     <string name="search_placeholder">Title, artist or playlist</string>

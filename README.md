@@ -28,6 +28,12 @@ Gdy gra zła wersja utworu, można wskazać inny film YouTube: „Wybierz inną 
 w menu utworu, a dla bieżącego „Inna wersja” w rozwiniętym playerze.
 Wybór jest pamiętany.
 
+**Ulubione w Spotify i ListenBrainz** wyrównuje przycisk „⇅ Synchronizuj" na ekranie
+Ulubione. Najpierw pokazuje, co doda i usunie, a zapisuje dopiero po zgodzie. Potem serduszko
+zapisuje w obu usługach (można to wyłączyć w tym samym oknie). Usunięcia przenosi od drugiej
+synchronizacji, bo pierwsza zapamiętuje stan. Do dopasowania wysyła tytuły i wykonawców do
+publicznego API ListenBrainz.
+
 **Podobne utwory** dokłada do kolejki tylko przycisk „♬+” (albo „Graj podobne” w menu
 utworu, które go włącza): od razu po włączeniu, a potem gdy zostają najwyżej 3 utwory.
 Podobieństwo liczy się od pięciu utworów kolejki naraz, z sesji słuchaczy ListenBrainz.

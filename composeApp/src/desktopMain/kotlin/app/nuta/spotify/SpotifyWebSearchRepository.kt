@@ -115,8 +115,9 @@ class SpotifyWebSearchRepository(
                 )))),
             )).toString()
             val root = postJson("https://api-partner.spotify.com/pathfinder/v2/query", body, token).jsonObject
-            val page = root["data"]?.jsonObject?.get("me")?.jsonObject?.get("library")?.jsonObject?.get("tracks")?.jsonObject ?: break
-            val items = page["items"] as? JsonArray ?: break
+            val page = root["data"]?.jsonObject?.get("me")?.jsonObject?.get("library")?.jsonObject?.get("tracks")?.jsonObject
+            // Błąd zamiast urwanej listy: synchronizacja uznałaby brakujące utwory za usunięte.
+            val items = page?.get("items") as? JsonArray ?: error("Spotify zwróciło niepełną listę ulubionych")
             tracks += items.mapNotNull(::mapLibraryTrack)
             offset += items.size
             val total = page["totalCount"]?.jsonPrimitive?.content?.toIntOrNull() ?: offset
@@ -142,7 +143,7 @@ class SpotifyWebSearchRepository(
         val root = postJson("https://api-partner.spotify.com/pathfinder/v2/query", body, token)
         val lookup = root.jsonObject["data"]?.jsonObject?.get("lookup") as? JsonArray
         return lookup?.firstOrNull()?.jsonObject?.get("data")?.jsonObject?.get("saved")
-            ?.jsonPrimitive?.content?.toBooleanStrictOrNull() ?: false
+            ?.jsonPrimitive?.content?.toBooleanStrictOrNull() ?: error("Spotify nie podało, czy utwór jest w ulubionych")
     }
 
     override suspend fun setTrackLiked(track: Track, liked: Boolean) {

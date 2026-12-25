@@ -559,6 +559,7 @@ private fun NutaAppContent(container: AppContainer) {
                     favoriteLoading = true
                     runCatching { container.spotifyRepository.setTrackLiked(track, targetLiked) }
                         .onSuccess {
+                            container.likedSync?.mirror(track, targetLiked)
                             if (playerState.currentTrack?.id == track.id) currentTrackLiked = targetLiked
                             likedTracks = if (targetLiked) {
                                 (listOf(track) + likedTracks).distinctBy(Track::id)

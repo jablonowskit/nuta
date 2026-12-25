@@ -11,6 +11,8 @@ import app.nuta.domain.DataSourceSelectingRepository
 import app.nuta.domain.SpotifyRepository
 import app.nuta.data.FileLikedTracksCache
 import app.nuta.data.TextFileStore
+import app.nuta.likes.LikedLinks
+import app.nuta.likes.LikedSync
 import app.nuta.listenbrainz.ListenBrainzRepository
 import app.nuta.listenbrainz.ListenBrainzScrobbler
 import app.nuta.listenbrainz.PendingListens
@@ -99,10 +101,13 @@ fun main() {
     var currentRepository: SpotifyRepository? = null
     val queueContinuation = QueueContinuation(playbackSettings, { currentRepository }, logger)
     queueContinuation.attach(flowOf(audioPlayer), scope)
+    var currentSpotify: SpotifyRepository? = restoredToken?.let { SpotifyWebSearchRepository(it, logger) }
+    val linkFile = TextFileStore("liked-links.txt")
+    val likedSync = LikedSync(scope, playbackSettings, LikedLinks(linkFile::load, linkFile::save), logger, listenBrainzRepository) { currentSpotify }
     val container = AppContainer(
         spotifyRepository = DataSourceSelectingRepository(
             playbackSettings,
-            restoredToken?.let { SpotifyWebSearchRepository(it, logger) } ?: FakeSpotifyRepository(logger),
+            currentSpotify ?: FakeSpotifyRepository(logger),
             listenBrainzRepository,
         ),
         audioPlayer = audioPlayer,
@@ -111,6 +116,7 @@ fun main() {
         playbackSettings = playbackSettings,
         queueContinuation = queueContinuation,
         trackVersions = trackVersions,
+        likedSync = likedSync,
     )
     currentRepository = container.spotifyRepository
 
@@ -168,10 +174,12 @@ fun main() {
                     logger = logger,
                     onSessionDetected = { token ->
                         tokenStore.save(token)
+                        val spotify = SpotifyWebSearchRepository(token, logger)
+                        currentSpotify = spotify
                         activeContainer = AppContainer(
                             spotifyRepository = DataSourceSelectingRepository(
                                 playbackSettings,
-                                SpotifyWebSearchRepository(token, logger),
+                                spotify,
                                 listenBrainzRepository,
                             ),
                             audioPlayer = container.audioPlayer,
@@ -183,6 +191,7 @@ fun main() {
                             sleepTimer = container.sleepTimer,
                             queueContinuation = queueContinuation,
                             trackVersions = trackVersions,
+                            likedSync = likedSync,
                         )
                         currentRepository = activeContainer.spotifyRepository
                         tokenExpiresAtMs = token.expiresAtMs

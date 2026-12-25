@@ -49,6 +49,25 @@
     <string name="liked_empty">Nie znaleziono ulubionych utworów</string>
     <string name="liked_play_all">▶ Odtwórz wszystkie (%1$d)</string>
     <string name="liked_fetch_failed">Nie udało się pobrać ulubionych</string>
+    <string name="likes_sync">⇅ Synchronizuj</string>
+    <string name="likes_sync_title">Ulubione: Spotify i ListenBrainz</string>
+    <string name="likes_sync_checking">Porównuję obie listy. Przy pierwszym razie może to potrwać kilka minut.</string>
+    <string name="likes_sync_same">Listy są zgodne.</string>
+    <string name="likes_sync_add_spotify">Dodaj do Spotify (%1$d)</string>
+    <string name="likes_sync_add_lb">Dodaj do ListenBrainz (%1$d)</string>
+    <string name="likes_sync_remove_spotify">Usuń ze Spotify (%1$d)</string>
+    <string name="likes_sync_remove_lb">Usuń z ListenBrainz (%1$d)</string>
+    <string name="likes_sync_unmatched">Bez odpowiednika, pominięte (%1$d)</string>
+    <string name="likes_sync_removals">Przenieś też usunięcia (%1$d)</string>
+    <string name="likes_sync_suspicious">Usunięć jest wyjątkowo dużo. Sprawdź listę, zanim je zaznaczysz.</string>
+    <string name="likes_sync_mirror">Serduszko zapisuje w obu usługach</string>
+    <string name="likes_sync_apply">Zapisz</string>
+    <string name="likes_sync_progress">Zapisuję %1$d z %2$d. Możesz zamknąć to okno.</string>
+    <string name="likes_sync_done">Gotowe. Dodano: %1$d, usunięto: %2$d, błędy: %3$d.</string>
+    <string name="likes_sync_failed">Synchronizacja przerwana. To, co już zapisano, zostaje.</string>
+    <string name="likes_sync_need_spotify">Brak sesji Spotify. Przełącz źródło danych na Spotify, zaloguj się i spróbuj ponownie.</string>
+    <string name="likes_sync_need_lb">Wpisz nazwę użytkownika i token ListenBrainz w Ustawieniach.</string>
+    <string name="close">Zamknij</string>
 
     <!-- Wyszukiwanie -->
     <string name="search_placeholder">Tytuł, wykonawca lub playlista</string>

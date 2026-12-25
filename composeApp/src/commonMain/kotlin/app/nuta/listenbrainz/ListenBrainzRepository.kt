@@ -8,6 +8,7 @@ import app.nuta.core.models.Track
 import app.nuta.data.EmptyLikedTracksCache
 import app.nuta.data.LikedTracksCache
 import app.nuta.domain.SpotifyRepository
+import app.nuta.likes.ListenBrainzLikes
 import app.nuta.musicbrainz.MusicBrainzRepository
 import app.nuta.net.httpGet
 import app.nuta.net.httpPost
@@ -45,7 +46,7 @@ class ListenBrainzRepository(
     private val musicBrainz: MusicBrainzRepository,
     private val logger: NutaLogger,
     private val likedCache: LikedTracksCache = EmptyLikedTracksCache,
-) : SpotifyRepository {
+) : SpotifyRepository, ListenBrainzLikes {
     private val json = Json { ignoreUnknownKeys = true }
     private var cachedRecommendations: List<Track>? = null
     private var cachedLikedUser: String? = null
@@ -192,6 +193,16 @@ class ListenBrainzRepository(
         val liked = cachedLikedTracks.takeIf { cachedLikedUser == user } ?: getLikedTracks()
         return liked.any { it.id == trackId }
     }
+
+    /** `get-feedback-for-recordings` odpowiada dla każdego podanego nagrania: 1 = polubione (sprawdzone curlem 25.12.2026). */
+    override suspend fun isLikedOnServer(id: String): Boolean {
+        val query = if (id.startsWith(MsidIdPrefix)) "recording_msids=${id.removePrefix(MsidIdPrefix)}" else "recording_mbids=$id"
+        return checkNotNull(parseLiked(httpGet("https://api.listenbrainz.org/1/feedback/user/${userPathSegment(username())}/get-feedback-for-recordings?$query"), id)) {
+            "ListenBrainz nie potwierdził stanu polubienia"
+        }
+    }
+
+    override suspend fun findRecording(track: Track): String? = resolveMbid(track)
 
     override suspend fun setTrackLiked(track: Track, liked: Boolean) {
         if (track.id.startsWith(MsidIdPrefix)) {
@@ -591,6 +602,15 @@ class ListenBrainzRepository(
         val MbidRegex = Regex("^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$")
 
         private val parserJson = Json { ignoreUnknownKeys = true }
+
+        /** `null`, gdy odpowiedź nie dotyczy [id] — wtedy nie wiadomo, czy utwór jest polubiony. */
+        fun parseLiked(body: String, id: String): Boolean? {
+            val feedback = (parserJson.parseToJsonElement(body) as? JsonObject)?.get("feedback") as? JsonArray ?: return null
+            val field = if (id.startsWith(MsidIdPrefix)) "recording_msid" else "recording_mbid"
+            return feedback.filterIsInstance<JsonObject>()
+                .firstOrNull { it[field]?.jsonPrimitive?.contentOrNull == id.removePrefix(MsidIdPrefix) }
+                ?.get("score")?.jsonPrimitive?.contentOrNull?.toIntOrNull()?.let { it == 1 }
+        }
 
         /**
          * Parser `playlist/search`. Kształt jest ten sam co w `user/{u}/playlists`

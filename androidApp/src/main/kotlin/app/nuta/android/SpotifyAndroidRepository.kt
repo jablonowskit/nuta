@@ -109,8 +109,9 @@ class SpotifyAndroidRepository(
             val root = query("fetchLibraryTracks", LIBRARY_HASH, JsonObject(mapOf(
                 "offset" to JsonPrimitive(offset), "limit" to JsonPrimitive(50),
             ))).jsonObject
-            val page = root["data"]?.asObject()?.get("me")?.asObject()?.get("library")?.asObject()?.get("tracks")?.asObject() ?: break
-            val items = page["items"] as? JsonArray ?: break
+            val page = root["data"]?.asObject()?.get("me")?.asObject()?.get("library")?.asObject()?.get("tracks")?.asObject()
+            // Błąd zamiast urwanej listy: synchronizacja uznałaby brakujące utwory za usunięte.
+            val items = page?.get("items") as? JsonArray ?: error("Spotify zwróciło niepełną listę ulubionych")
             result += items.mapNotNull { item ->
                 val wrapper = item.asObject()?.get("track")?.asObject() ?: return@mapNotNull null
                 val uri = wrapper["_uri"]?.asText() ?: return@mapNotNull null
@@ -142,7 +143,8 @@ class SpotifyAndroidRepository(
             "uris" to JsonArray(listOf(JsonPrimitive("spotify:track:$trackId"))),
         )))
         val lookup = root.asObject()?.get("data")?.asObject()?.get("lookup") as? JsonArray
-        return lookup?.firstOrNull()?.asObject()?.get("data")?.asObject()?.get("saved")?.asText()?.toBooleanStrictOrNull() ?: false
+        return lookup?.firstOrNull()?.asObject()?.get("data")?.asObject()?.get("saved")?.asText()?.toBooleanStrictOrNull()
+            ?: error("Spotify nie podało, czy utwór jest w ulubionych")
     }
 
     override suspend fun setTrackLiked(track: Track, liked: Boolean) {

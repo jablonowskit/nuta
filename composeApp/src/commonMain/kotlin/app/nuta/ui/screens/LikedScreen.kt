@@ -30,6 +30,7 @@ import app.nuta.core.models.Track
 import app.nuta.resources.*
 import app.nuta.ui.trackTextInputFocus
 import app.nuta.ui.DownloadAllButton
+import app.nuta.ui.LikedSyncDialog
 import app.nuta.ui.EmptyState
 import app.nuta.ui.ErrorState
 import app.nuta.ui.Heading
@@ -59,6 +60,9 @@ internal fun LikedScreen(
     val scope = rememberCoroutineScope()
     // rememberSaveable: filtr i sortowanie przeżywają przejście na inną zakładkę i z powrotem
     var filter by rememberSaveable { mutableStateOf("") }
+    var syncOpen by rememberSaveable { mutableStateOf(false) }
+    val sync = container.likedSync
+    if (syncOpen && sync != null) LikedSyncDialog(sync, onClose = { changed -> syncOpen = false; if (changed) onRetry() })
     var sort by rememberSaveable { mutableStateOf(LikedSort.RECENT) }
     // Przy ~100 polubionych przewijanie w poszukiwaniu jednego utworu było męczące. „Odtwórz
     // wszystkie” i „Dodaj do kolejki” biorą to, co widać — z aktywnym filtrem tylko trafienia.
@@ -86,7 +90,13 @@ internal fun LikedScreen(
                     Text(stringResource(Res.string.retry))
                 }
             }
-            tracks.isEmpty() -> EmptyState(stringResource(Res.string.liked_empty))
+            tracks.isEmpty() -> {
+                EmptyState(stringResource(Res.string.liked_empty))
+                if (sync != null) {
+                    Spacer(Modifier.height(10.dp))
+                    OutlinedButton(onClick = { syncOpen = true }, modifier = Modifier.align(Alignment.CenterHorizontally)) { Text(stringResource(Res.string.likes_sync)) }
+                }
+            }
             else -> {
                 Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Button(enabled = shown.isNotEmpty(), onClick = {
@@ -97,6 +107,7 @@ internal fun LikedScreen(
                     }) { Text(stringResource(Res.string.liked_play_all, shown.size), maxLines = 1, softWrap = false) }
                     OutlinedButton(enabled = shown.isNotEmpty(), onClick = { scope.launch { container.audioPlayer.appendToQueue(shown) } }) { Text(stringResource(Res.string.add_all_to_queue), maxLines = 1, softWrap = false) }
                     DownloadAllButton(shown)
+                    if (sync != null) OutlinedButton(onClick = { syncOpen = true }) { Text(stringResource(Res.string.likes_sync), maxLines = 1, softWrap = false) }
                     if (error != null) OutlinedButton(onClick = onRetry) { Text(stringResource(Res.string.retry), maxLines = 1, softWrap = false) }
                     // jeden przycisk przełączający po kolei zamiast trzeciego rzędu — na telefonie brakuje miejsca
                     OutlinedButton(onClick = { sort = LikedSort.entries[(sort.ordinal + 1) % LikedSort.entries.size] }) {

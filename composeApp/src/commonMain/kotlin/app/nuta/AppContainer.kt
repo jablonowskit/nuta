@@ -4,6 +4,7 @@ import app.nuta.update.AppUpdater
 import app.nuta.core.logging.MemoryLogger
 import app.nuta.domain.AudioPlayer
 import app.nuta.domain.SpotifyRepository
+import app.nuta.likes.LikedSync
 import app.nuta.offline.OfflineLibrary
 import app.nuta.player.QueueContinuation
 import app.nuta.player.SleepTimer
@@ -39,4 +40,6 @@ data class AppContainer(
     val offline: OfflineLibrary? = null,
     /** Ręczny wybór filmu YouTube dla utworu. */
     val trackVersions: TrackVersions? = null,
+    /** Wyrównywanie ulubionych Spotify i ListenBrainz; jeden na proces. */
+    val likedSync: LikedSync? = null,
 )
