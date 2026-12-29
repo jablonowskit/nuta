@@ -704,7 +704,7 @@ private fun NutaAppContent(container: AppContainer) {
                                     onArtist = ::selectArtist,
                                     onAddToPlaylist = ::openAddToPlaylistDialog,
                                 )
-                                Destination.STATS -> StatsScreen(playerState, container, onArtist = ::selectArtist)
+                                Destination.STATS -> StatsScreen(playerState, container, onArtist = ::selectArtist, compact = compact)
                                 Destination.HISTORY -> HistoryScreen(playerState, container, onAddToPlaylist = ::openAddToPlaylistDialog)
                                 Destination.QUEUE -> QueueScreen(playerState, container)
                                 Destination.SETTINGS -> if (compact) {
@@ -985,8 +985,11 @@ private fun CompactTopBar(title: String, onBack: (() -> Unit)?, updater: AppUpda
 }
 
 @Composable
-private fun compactTitle(destination: Destination): String =
-    if (destination in LibraryDestinations) stringResource(Res.string.nav_playlists) else destinationLabel(destination)
+private fun compactTitle(destination: Destination): String = when (destination) {
+    in LibraryDestinations -> stringResource(Res.string.nav_playlists)
+    Destination.SEARCH -> stringResource(Res.string.nav_search_short)
+    else -> destinationLabel(destination)
+}
 
 /** „↑ wersja”, gdy jest aktualizacja; szczegóły i instalacja w Ustawieniach. */
 @Composable

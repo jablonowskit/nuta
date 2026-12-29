@@ -3,7 +3,9 @@ package app.nuta.ui.screens
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -16,6 +18,9 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material.Button
 import androidx.compose.material.CircularProgressIndicator
+import androidx.compose.material.DropdownMenu
+import androidx.compose.material.DropdownMenuItem
+import androidx.compose.material.Icon
 import androidx.compose.material.OutlinedButton
 import androidx.compose.material.Text
 import androidx.compose.runtime.Composable
@@ -48,7 +53,9 @@ import app.nuta.ui.Cover
 import app.nuta.ui.EmptyState
 import app.nuta.ui.ErrorState
 import app.nuta.ui.Heading
+import app.nuta.ui.NutaIcons
 import app.nuta.ui.ScrollableLazyColumn
+import app.nuta.ui.TouchTarget
 import app.nuta.ui.TrackRow
 import app.nuta.ui.theme.LocalNutaPalette
 import kotlinx.coroutines.CancellationException
@@ -65,6 +72,7 @@ internal fun StatsScreen(
     playerState: PlayerState,
     container: AppContainer,
     onArtist: (Artist) -> Unit,
+    compact: Boolean = false,
 ) {
     val settings by container.playbackSettings.settings.collectAsState()
     val username = settings.listenBrainzUsername.takeIf(String::isNotBlank)
@@ -111,26 +119,7 @@ internal fun StatsScreen(
     }
 
     Column(Modifier.fillMaxSize()) {
-        ChoiceRow(listOf(true to Res.string.stats_mine, false to Res.string.stats_global), mine) { mine = it }
-        Spacer(Modifier.height(6.dp))
-        ChoiceRow(
-            listOf(
-                StatsKind.RECORDINGS to Res.string.stats_tracks,
-                StatsKind.ARTISTS to Res.string.stats_artists,
-                StatsKind.RELEASES to Res.string.stats_albums,
-            ),
-            kind,
-        ) { kind = it }
-        Spacer(Modifier.height(6.dp))
-        ChoiceRow(
-            listOf(
-                StatsRange.WEEK to Res.string.stats_week,
-                StatsRange.MONTH to Res.string.stats_month,
-                StatsRange.YEAR to Res.string.stats_year,
-                StatsRange.ALL_TIME to Res.string.stats_all_time,
-            ),
-            range,
-        ) { range = it }
+        StatsFilters(compact, mine, { mine = it }, kind, { kind = it }, range, { range = it })
         Spacer(Modifier.height(12.dp))
         if (activity.isNotEmpty()) {
             ActivityChart(activity, Modifier.fillMaxWidth())
@@ -172,6 +161,72 @@ internal fun StatsScreen(
                             EntryRow(index + 1, entry, onClick)
                         }
                     }
+                }
+            }
+        }
+    }
+}
+
+/** Trzy rzędy przycisków na komputerze; na telefonie jeden rząd list rozwijanych, żeby zostało miejsce na wyniki. */
+@Composable
+internal fun StatsFilters(
+    compact: Boolean,
+    mine: Boolean,
+    onMine: (Boolean) -> Unit,
+    kind: StatsKind,
+    onKind: (StatsKind) -> Unit,
+    range: StatsRange,
+    onRange: (StatsRange) -> Unit,
+) {
+    val owners = listOf(true to Res.string.stats_mine, false to Res.string.stats_global)
+    val kinds = listOf(
+        StatsKind.RECORDINGS to Res.string.stats_tracks,
+        StatsKind.ARTISTS to Res.string.stats_artists,
+        StatsKind.RELEASES to Res.string.stats_albums,
+    )
+    val ranges = listOf(
+        StatsRange.WEEK to Res.string.stats_week,
+        StatsRange.MONTH to Res.string.stats_month,
+        StatsRange.YEAR to Res.string.stats_year,
+        StatsRange.ALL_TIME to Res.string.stats_all_time,
+    )
+    if (compact) {
+        Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            ChoiceMenu(owners, mine, onMine)
+            ChoiceMenu(kinds, kind, onKind)
+            ChoiceMenu(ranges, range, onRange)
+        }
+    } else {
+        ChoiceRow(owners, mine, onMine)
+        Spacer(Modifier.height(6.dp))
+        ChoiceRow(kinds, kind, onKind)
+        Spacer(Modifier.height(6.dp))
+        ChoiceRow(ranges, range, onRange)
+    }
+}
+
+@Composable
+private fun <T> ChoiceMenu(options: List<Pair<T, StringResource>>, selected: T, onSelect: (T) -> Unit) {
+    val palette = LocalNutaPalette.current
+    var open by remember { mutableStateOf(false) }
+    Box {
+        OutlinedButton(
+            onClick = { open = true },
+            modifier = Modifier.height(TouchTarget),
+            contentPadding = PaddingValues(start = 14.dp, end = 8.dp),
+        ) {
+            Text(stringResource(options.first { it.first == selected }.second), maxLines = 1, softWrap = false)
+            Icon(NutaIcons.Down, contentDescription = null, modifier = Modifier.size(20.dp))
+        }
+        DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+            options.forEach { (value, label) ->
+                DropdownMenuItem(onClick = { open = false; onSelect(value) }) {
+                    val active = value == selected
+                    Text(
+                        stringResource(label),
+                        color = if (active) palette.primary else palette.onBackground,
+                        fontWeight = if (active) FontWeight.Bold else null,
+                    )
                 }
             }
         }

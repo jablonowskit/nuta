@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.Checkbox
+import androidx.compose.material.CheckboxDefaults
 import androidx.compose.material.CircularProgressIndicator
 import androidx.compose.material.OutlinedTextField
 import androidx.compose.material.Text
@@ -357,7 +358,7 @@ private fun SearchScopeCheckbox(label: String, checked: Boolean, onCheckedChange
         verticalAlignment = Alignment.CenterVertically,
         modifier = Modifier.clickable { onCheckedChange(!checked) },
     ) {
-        Checkbox(checked = checked, onCheckedChange = onCheckedChange)
+        Checkbox(checked = checked, onCheckedChange = onCheckedChange, colors = CheckboxDefaults.colors(checkedColor = palette.primary))
         Text(label, fontSize = 12.sp, color = palette.onBackground)
     }
 }
