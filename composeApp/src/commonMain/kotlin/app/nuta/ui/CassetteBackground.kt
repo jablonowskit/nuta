@@ -43,7 +43,10 @@ fun CassetteBackground(
     modifier: Modifier = Modifier,
 ) {
     val palette = LocalNutaPalette.current
-    val color = palette.onBackground.copy(alpha = 0.07f)
+    // Obudowa neutralna, etykieta i szpule w kolorze skórki. Wypełnienia są słabe (tekst list leży
+    // wprost na nich), wyraźniejsze są tylko cienkie linie.
+    val outline = palette.onBackground.copy(alpha = 0.15f)
+    val accent = palette.primary
     val hubCutout = palette.background
     val rotation = remember { Animatable(0f) }
     LaunchedEffect(playing) {
@@ -61,7 +64,7 @@ fun CassetteBackground(
         val topLeft = Offset((size.width - cassette.width) / 2f, (size.height - cassette.height) / 2f)
         // Obrót o 90° w prawo wokół środka: lewa (oddająca) szpula trafia na górę.
         rotate(if (upright) 90f else 0f) {
-            drawCassette(topLeft, cassette, angle, progress.coerceIn(0f, 1f), color, hubCutout)
+            drawCassette(topLeft, cassette, angle, progress.coerceIn(0f, 1f), outline, accent, hubCutout)
         }
     }
 }
@@ -87,6 +90,7 @@ private fun DrawScope.drawCassette(
     angle: Float,
     progress: Float,
     color: Color,
+    accent: Color,
     hubCutout: Color,
 ) {
     val w = size.width
@@ -94,6 +98,8 @@ private fun DrawScope.drawCassette(
     val stroke = Stroke(width = w * 0.008f)
     fun at(x: Float, y: Float) = Offset(topLeft.x + x * w, topLeft.y + y * h)
 
+    drawRoundRect(color.copy(alpha = 0.03f), topLeft, size, CornerRadius(w * 0.04f))
+    drawRoundRect(accent.copy(alpha = 0.05f), at(0.07f, 0.08f), Size(w * 0.86f, h * 0.58f), CornerRadius(w * 0.025f))
     drawRoundRect(color, topLeft, size, CornerRadius(w * 0.04f), style = stroke)
     drawRoundRect(color, at(0.07f, 0.08f), Size(w * 0.86f, h * 0.58f), CornerRadius(w * 0.025f), style = stroke)
     for (y in listOf(0.15f, 0.21f)) drawLine(color, at(0.12f, y), at(0.88f, y), strokeWidth = stroke.width * 0.6f)
@@ -114,8 +120,8 @@ private fun DrawScope.drawCassette(
     val window = Path().apply {
         addRoundRect(RoundRect(Rect(at(0.27f, windowTop), Size(w * 0.46f, h * windowHeight)), CornerRadius(h * 0.14f)))
     }
-    val tapeFill = color.copy(alpha = (color.alpha * 1.6f).coerceIn(0.10f, 0.18f))
-    val tapeRing = color.copy(alpha = (color.alpha * 2.4f).coerceIn(0.14f, 0.26f))
+    val tapeFill = accent.copy(alpha = 0.10f)
+    val tapeRing = accent.copy(alpha = 0.24f)
     clipPath(window) {
         drawTapePack(leftCenter, hubRadius, leftTape, tapeFill, tapeRing, hubCutout)
         drawTapePack(rightCenter, hubRadius, rightTape, tapeFill, tapeRing, hubCutout)
@@ -129,7 +135,7 @@ private fun DrawScope.drawCassette(
             cap = StrokeCap.Round,
         )
     }
-    val reelColor = color.copy(alpha = (color.alpha * 2.2f).coerceIn(0.12f, 0.22f))
+    val reelColor = accent.copy(alpha = 0.34f)
     drawReel(leftCenter, hubRadius, angle, reelColor)
     drawReel(rightCenter, hubRadius, angle, reelColor)
 
