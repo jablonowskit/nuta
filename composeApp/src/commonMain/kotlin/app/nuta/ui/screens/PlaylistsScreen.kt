@@ -126,20 +126,20 @@ internal fun PlaylistDetails(
             PlaylistEditor(playlist, container, onTracksChanged)
             return@Column
         }
+        // Kolejka to cała playlista: po wybranym utworze grają następne, a poprzednie są pod „wstecz”.
+        // Indeks, nie id — ten sam utwór może być na playliście dwa razy.
+        val playFrom: (Int) -> Unit = { index ->
+            scope.launch {
+                container.audioPlayer.setQueue(playlist.tracks, index)
+                container.audioPlayer.play()
+            }
+        }
         val trackKeys = remember(playlist.tracks) { trackListKeys(playlist.tracks) }
         val onVisibleRangeChanged = rememberPrefetchHandler(playlist.tracks, container)
         ScrollableLazyColumn(Modifier.fillMaxSize(), onVisibleRangeChanged = onVisibleRangeChanged) {
-            itemsIndexed(playlist.tracks, key = { index, _ -> trackKeys[index] }) { _, track ->
-                TrackRow(track, playerState.currentTrack?.id == track.id, loading = playerState.status == PlayerStatus.LOADING, onPlay = {
-                    scope.launch {
-                        container.audioPlayer.setQueue(listOf(track), 0)
-                        container.audioPlayer.play()
-                    }
-                }, titleAction = {
-                    TrackPlayButton { scope.launch {
-                        container.audioPlayer.setQueue(listOf(track), 0)
-                        container.audioPlayer.play()
-                    } }
+            itemsIndexed(playlist.tracks, key = { index, _ -> trackKeys[index] }) { index, track ->
+                TrackRow(track, playerState.currentTrack?.id == track.id, loading = playerState.status == PlayerStatus.LOADING, onPlay = { playFrom(index) }, titleAction = {
+                    TrackPlayButton { playFrom(index) }
                 }, subtitleAction = {
                     TrackQueueButton { scope.launch { container.audioPlayer.appendToQueue(listOf(track)) } }
                 }, onLongPress = { onAddToPlaylist(track) }, onPlayNext = { scope.launch { container.audioPlayer.insertNext(listOf(track)) } }, onRadio = { scope.launch { startTrackRadio(container, track) } }, onShare = { shareTrack(container, track) }, onVideo = { openMusicVideo(track) })
