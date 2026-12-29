@@ -66,6 +66,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.platform.LocalDensity
 import org.jetbrains.compose.resources.stringResource
@@ -612,6 +613,7 @@ private fun NutaAppContent(container: AppContainer) {
             BoxWithConstraints(Modifier.fillMaxSize()) {
             // Leave enough room for the desktop sidebar and player controls.
             val compact = maxWidth < 960.dp
+            val sideTabs = compact && useSideTabs(maxWidth, maxHeight)
             val nowPlayingVisible = compact && nowPlayingOpen
             // Zasłonięte listy znikają też dla czytnika ekranu.
             Column(Modifier.fillMaxSize().then(if (nowPlayingVisible) Modifier.clearAndSetSemantics {} else Modifier)) {
@@ -621,9 +623,16 @@ private fun NutaAppContent(container: AppContainer) {
                         onBack = if (selectedPlaylist == null && destination !in TabDestinations) ::goBack else null,
                         updater = container.appUpdater,
                         onOpenSettings = { navigate(Destination.SETTINGS) }.takeIf { destination != Destination.SETTINGS },
+                        player = if (sideTabs && playerState.currentTrack != null) ({
+                            MiniPlayerBar(playerState, container) { nowPlayingView = NowPlayingView.COVER; nowPlayingOpen = true }
+                        }) else null,
                     )
                 } else TopBar(container.appUpdater) { navigate(Destination.SETTINGS) }
+                // Podczas pisania zakładki ustępują miejsca wynikom wyszukiwania.
+                val tabsVisible = compact && WindowInsets.ime.getBottom(LocalDensity.current) == 0
+                val selectTab: (Destination) -> Unit = { navigate(if (it == Destination.PLAYLISTS) libraryPart else it) }
                 Row(Modifier.weight(1f).fillMaxWidth()) {
+                    if (sideTabs && tabsVisible) SideNavigation(destination, selectTab)
                     if (!compact) Sidebar(destination) {
                         navigate(it)
                         container.logger.debug("Navigation", "destination_changed", "Zmieniono ekran", fields = mapOf("destination" to it.name))
@@ -631,7 +640,7 @@ private fun NutaAppContent(container: AppContainer) {
                     if (!compact) Divider(Modifier.fillMaxHeight().width(1.dp), color = LocalNutaPalette.current.divider)
                     Column(Modifier.weight(1f).fillMaxHeight()) {
                     if (compact && selectedPlaylist == null && destination in LibraryDestinations) LibraryTabs(destination, ::navigate)
-                    Box(Modifier.weight(1f).fillMaxWidth().padding(if (compact) 12.dp else 24.dp)) {
+                    Box(Modifier.weight(1f).fillMaxWidth().padding(horizontal = if (compact) 12.dp else 24.dp, vertical = if (sideTabs) 6.dp else if (compact) 12.dp else 24.dp)) {
                         // Na telefonie kaseta jest na ekranie odtwarzania, a listy zostają czytelne.
                         if (playbackSettings.cassetteBackground && !compact) {
                             CassetteBackground(
@@ -724,14 +733,11 @@ private fun NutaAppContent(container: AppContainer) {
                     container.playbackSettings.update { current -> current.copy(playerCollapsed = it) }
                 }
                 if (compact) {
-                    if (playerState.currentTrack != null) {
+                    if (!sideTabs && playerState.currentTrack != null) {
                         Divider(color = LocalNutaPalette.current.divider)
                         MiniPlayerBar(playerState, container) { nowPlayingView = NowPlayingView.COVER; nowPlayingOpen = true }
                     }
-                    // Podczas pisania zakładki ustępują miejsca wynikom wyszukiwania.
-                    if (WindowInsets.ime.getBottom(LocalDensity.current) == 0) {
-                        BottomNavigation(destination) { navigate(if (it == Destination.PLAYLISTS) libraryPart else it) }
-                    }
+                    if (!sideTabs && tabsVisible) BottomNavigation(destination, selectTab)
                 } else if (showPlayerBar) {
                     Divider(color = LocalNutaPalette.current.divider)
                     // Pasek desktopowy ma stałe 82 dp — tekst idzie nad nim, nie w nim.
@@ -967,16 +973,17 @@ private fun TopBar(updater: AppUpdater?, onOpenUpdate: () -> Unit) {
     }
 }
 
-/** Nagłówek telefonu: nazwa ekranu i ustawienia. Numer wersji jest w Ustawieniach. */
+/** Nagłówek telefonu: nazwa ekranu i ustawienia, a w poziomie też [player]. Numer wersji jest w Ustawieniach. */
 @Composable
-private fun CompactTopBar(title: String, onBack: (() -> Unit)?, updater: AppUpdater?, onOpenSettings: (() -> Unit)?) {
+private fun CompactTopBar(title: String, onBack: (() -> Unit)?, updater: AppUpdater?, onOpenSettings: (() -> Unit)?, player: (@Composable () -> Unit)? = null) {
     val palette = LocalNutaPalette.current
     Row(
-        Modifier.fillMaxWidth().height(TouchTarget).background(palette.chrome).padding(start = if (onBack == null) 16.dp else 0.dp),
+        Modifier.fillMaxWidth().height(if (player == null) TouchTarget else 54.dp).background(palette.chrome).padding(start = if (onBack == null) 16.dp else 0.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         if (onBack != null) IconAction(NutaIcons.Back, stringResource(Res.string.back), palette.onBackground, onClick = onBack)
         Text(title, fontSize = 20.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+        if (player != null) Box(Modifier.weight(1.6f)) { player() }
         if (onOpenSettings != null) {
             UpdateBadge(updater, onOpenSettings)
             IconAction(NutaIcons.Settings, stringResource(Res.string.nav_settings), palette.muted, onClick = onOpenSettings)
@@ -1031,8 +1038,25 @@ private fun LibraryTabs(selected: Destination, onSelect: (Destination) -> Unit) 
     }
 }
 
+/** Telefon w poziomie: zakładki z boku, bo pasek na dole zabierał miejsce listom. Niskie okno na komputerze też. */
+internal fun useSideTabs(width: Dp, height: Dp): Boolean = width >= 480.dp && height < 480.dp
+
 @Composable
 private fun BottomNavigation(selected: Destination, onSelect: (Destination) -> Unit) {
+    Row(Modifier.fillMaxWidth().height(56.dp).background(LocalNutaPalette.current.chrome)) {
+        NavigationTabs(selected, onSelect) { Modifier.weight(1f).fillMaxHeight() }
+    }
+}
+
+@Composable
+internal fun SideNavigation(selected: Destination, onSelect: (Destination) -> Unit) {
+    Column(Modifier.width(88.dp).fillMaxHeight().background(LocalNutaPalette.current.chrome)) {
+        NavigationTabs(selected, onSelect) { Modifier.weight(1f).fillMaxWidth() }
+    }
+}
+
+@Composable
+private fun NavigationTabs(selected: Destination, onSelect: (Destination) -> Unit, tabModifier: () -> Modifier) {
     val palette = LocalNutaPalette.current
     // Statystyki i Historia otwierają się ze Startu, więc podświetlają Start.
     val current = when (selected) {
@@ -1040,22 +1064,20 @@ private fun BottomNavigation(selected: Destination, onSelect: (Destination) -> U
         Destination.STATS, Destination.HISTORY -> Destination.HOME
         else -> selected
     }
-    Row(Modifier.fillMaxWidth().height(56.dp).background(palette.chrome)) {
-        listOf(
-            Triple(Destination.HOME, NutaIcons.Home, stringResource(Res.string.nav_home)),
-            Triple(Destination.SEARCH, NutaIcons.Search, stringResource(Res.string.nav_search_short)),
-            Triple(Destination.PLAYLISTS, NutaIcons.Library, stringResource(Res.string.nav_playlists)),
-        ).forEach { (item, icon, label) ->
-            val active = item == current
-            val color = if (active) MaterialTheme.colors.primary else palette.muted
-            Column(
-                Modifier.weight(1f).fillMaxHeight().selectable(active, role = Role.Tab) { onSelect(item) },
-                Arrangement.Center,
-                Alignment.CenterHorizontally,
-            ) {
-                Icon(icon, contentDescription = null, tint = color, modifier = Modifier.size(24.dp))
-                Text(label, color = color, fontSize = 12.sp, fontWeight = if (active) FontWeight.Bold else FontWeight.Normal, maxLines = 1)
-            }
+    listOf(
+        Triple(Destination.HOME, NutaIcons.Home, stringResource(Res.string.nav_home)),
+        Triple(Destination.SEARCH, NutaIcons.Search, stringResource(Res.string.nav_search_short)),
+        Triple(Destination.PLAYLISTS, NutaIcons.Library, stringResource(Res.string.nav_playlists)),
+    ).forEach { (item, icon, label) ->
+        val active = item == current
+        val color = if (active) MaterialTheme.colors.primary else palette.muted
+        Column(
+            tabModifier().selectable(active, role = Role.Tab) { onSelect(item) },
+            Arrangement.Center,
+            Alignment.CenterHorizontally,
+        ) {
+            Icon(icon, contentDescription = null, tint = color, modifier = Modifier.size(24.dp))
+            Text(label, color = color, fontSize = 12.sp, fontWeight = if (active) FontWeight.Bold else FontWeight.Normal, maxLines = 1)
         }
     }
 }

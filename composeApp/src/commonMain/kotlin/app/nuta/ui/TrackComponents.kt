@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.DropdownMenu
 import androidx.compose.material.DropdownMenuItem
+import androidx.compose.material.Icon
 import androidx.compose.material.MaterialTheme
 import androidx.compose.material.Text
 import androidx.compose.runtime.Composable
@@ -89,12 +90,13 @@ internal fun TrackRow(
         rowModifier,
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        // Okładka z ikoną stanu na wierzchu: aktywny utwór nadal widać po ▶/⏳ (i po tle wiersza).
+        // Okładka z ikoną stanu na wierzchu: aktywny utwór nadal widać po ikonie (i po tle wiersza).
         Box(Modifier.padding(end = 10.dp), contentAlignment = Alignment.Center) {
             Cover(track.title, track.imageUrl, Modifier.size(40.dp), zoomable = true)
             if (active) {
                 Box(Modifier.size(40.dp).background(Color.Black.copy(alpha = 0.45f), RoundedCornerShape(8.dp)), contentAlignment = Alignment.Center) {
-                    Text(if (loading) "⏳︎" else "▶", color = Color.White, fontSize = 14.sp, textAlign = TextAlign.Center)
+                    if (loading) Icon(NutaIcons.Loading, contentDescription = null, tint = Color.White, modifier = Modifier.size(18.dp))
+                    else Text("▶", color = Color.White, fontSize = 14.sp, textAlign = TextAlign.Center)
                 }
             }
         }
@@ -106,7 +108,7 @@ internal fun TrackRow(
             Row(verticalAlignment = Alignment.CenterVertically) {
                 OfflineBadge(track.id)
                 Text(track.artists.joinToString(), modifier = Modifier.weight(1f), color = palette.muted, fontSize = 12.sp, maxLines = if (compact) 1 else Int.MAX_VALUE, overflow = TextOverflow.Ellipsis)
-                Text(formatTime(track.durationMs), color = palette.muted, fontSize = 12.sp, modifier = Modifier.padding(end = 8.dp))
+                Text(formatTrackLength(track.durationMs), color = palette.muted, fontSize = 12.sp, modifier = Modifier.padding(end = 8.dp))
             }
         }
         if (!compact) Text(track.album, color = palette.muted, fontSize = 12.sp, modifier = Modifier.width(170.dp), maxLines = 1, overflow = TextOverflow.Ellipsis)

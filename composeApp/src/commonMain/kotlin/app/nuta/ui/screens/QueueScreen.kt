@@ -8,11 +8,13 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.AlertDialog
 import androidx.compose.material.Button
+import androidx.compose.material.Icon
 import androidx.compose.material.OutlinedButton
 import androidx.compose.material.Text
 import androidx.compose.runtime.Composable
@@ -37,10 +39,11 @@ import app.nuta.ui.Cover
 import app.nuta.ui.EmptyState
 import app.nuta.ui.GlyphButton
 import app.nuta.ui.Heading
+import app.nuta.ui.NutaIcons
 import app.nuta.ui.ScrollableLazyColumn
 import app.nuta.ui.SectionLabel
 import app.nuta.ui.ReorderHandle
-import app.nuta.ui.formatTime
+import app.nuta.ui.formatTrackLength
 import app.nuta.ui.rememberListReorderState
 import app.nuta.ui.reorderableRow
 import app.nuta.ui.trackListKeys
@@ -103,10 +106,11 @@ internal fun QueueScreen(state: PlayerState, container: AppContainer) {
                                 .padding(start = 12.dp, top = 4.dp, bottom = 4.dp),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
-                            Text(
+                            if (active && state.status == PlayerStatus.LOADING) Box(Modifier.width(38.dp)) {
+                                Icon(NutaIcons.Loading, contentDescription = null, tint = MaterialTheme.colors.primary, modifier = Modifier.size(18.dp))
+                            } else Text(
                                 when {
                                     !active -> "${index + 1}."
-                                    state.status == PlayerStatus.LOADING -> "⏳︎"
                                     state.status == PlayerStatus.ERROR -> "⚠︎"
                                     else -> "▶"
                                 },
@@ -136,7 +140,7 @@ internal fun QueueScreen(state: PlayerState, container: AppContainer) {
                                         modifier = Modifier.weight(1f),
                                     )
                                     Spacer(Modifier.width(8.dp))
-                                    Text(formatTime(item.durationMs), color = palette.muted, fontSize = 12.sp)
+                                    Text(formatTrackLength(item.durationMs), color = palette.muted, fontSize = 12.sp)
                                 }
                             }
                             ReorderHandle(reorder, index) { from, to -> scope.launch { container.audioPlayer.moveInQueue(from, to) } }

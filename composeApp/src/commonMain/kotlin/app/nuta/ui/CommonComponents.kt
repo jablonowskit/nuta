@@ -113,6 +113,9 @@ internal fun ErrorState(message: String) {
     }
 }
 
+/** Długość utworu na liście; nieznana (0) zostaje pusta zamiast mylącego „0:00”. */
+internal fun formatTrackLength(ms: Long): String = if (ms > 0) formatTime(ms) else ""
+
 internal fun formatTime(ms: Long): String {
     val totalSeconds = (ms / 1_000).coerceAtLeast(0)
     return "${totalSeconds / 60}:${(totalSeconds % 60).toString().padStart(2, '0')}"
