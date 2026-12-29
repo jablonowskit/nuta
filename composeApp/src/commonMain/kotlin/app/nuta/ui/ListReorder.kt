@@ -1,6 +1,7 @@
 package app.nuta.ui
 
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.material.Text
@@ -10,10 +11,10 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.zIndex
@@ -62,12 +63,9 @@ internal fun Modifier.reorderableRow(state: ListReorderState, index: Int): Modif
 @Composable
 internal fun ReorderHandle(state: ListReorderState, index: Int, onMove: (from: Int, to: Int) -> Unit) {
     val move by rememberUpdatedState(onMove)
-    Text(
-        "≡",
-        color = LocalNutaPalette.current.muted,
-        fontSize = 20.sp,
-        textAlign = TextAlign.Center,
-        modifier = Modifier.size(32.dp).pointerInput(state, index) {
+    Box(
+        contentAlignment = Alignment.Center,
+        modifier = Modifier.size(width = 40.dp, height = TouchTarget).pointerInput(state, index) {
             detectVerticalDragGestures(
                 onDragStart = { state.start(index) },
                 onVerticalDrag = { change, amount -> change.consume(); state.drag(amount) },
@@ -75,7 +73,9 @@ internal fun ReorderHandle(state: ListReorderState, index: Int, onMove: (from: I
                 onDragCancel = { state.cancel() },
             )
         },
-    )
+    ) {
+        Text("≡", color = LocalNutaPalette.current.muted, fontSize = 22.sp)
+    }
 }
 
 /**

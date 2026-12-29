@@ -943,7 +943,7 @@ private fun BottomNavigation(selected: Destination, onSelect: (Destination) -> U
                 Text(
                     labels.getValue(item),
                     color = if (active) MaterialTheme.colors.primary else palette.onBackground,
-                    fontSize = 10.sp,
+                    fontSize = 11.sp,
                     fontWeight = if (active) FontWeight.Bold else FontWeight.Normal,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,

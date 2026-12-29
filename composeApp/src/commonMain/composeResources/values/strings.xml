@@ -6,7 +6,7 @@
     <string name="nav_liked_short">Liked</string>
     <string name="nav_search">Search</string>
     <string name="nav_search_short">Search</string>
-    <string name="nav_queue">Player</string>
+    <string name="nav_queue">Queue</string>
     <string name="nav_settings">Settings</string>
     <string name="nav_settings_short">Settings</string>
     <string name="nav_diagnostics">Diagnostics</string>
@@ -161,6 +161,8 @@
     <string name="similar_mode_on">Keep adding similar tracks</string>
     <string name="similar_mode_off">Stop adding similar tracks</string>
     <string name="shuffle_queue">Shuffle queue</string>
+    <string name="remove_from_list">Remove from list</string>
+    <string name="clear_queue_confirm">Clear the whole queue?</string>
     <string name="retry">Retry</string>
     <string name="listenbrainz_token_invalid">ListenBrainz token is invalid — enter it again in Settings</string>
     <string name="listenbrainz_token_unreadable">Could not read the saved token — enter it again</string>
@@ -210,9 +212,9 @@
     <string name="lyrics_none">No lyrics found</string>
     <string name="stats_activity_total">Listens: %1$d</string>
     <string name="nav_history">History</string>
-    <string name="sort_recent">↓ Recently added</string>
-    <string name="sort_title">↓ Title</string>
-    <string name="sort_artist">↓ Artist</string>
+    <string name="sort_recent">Sort: recently added</string>
+    <string name="sort_title">Sort: title</string>
+    <string name="sort_artist">Sort: artist</string>
     <string name="home_open_history">History</string>
     <string name="history_empty">No listens yet</string>
     <string name="history_load_older">Load older</string>

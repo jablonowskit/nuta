@@ -11,10 +11,15 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.AlertDialog
+import androidx.compose.material.Button
 import androidx.compose.material.OutlinedButton
 import androidx.compose.material.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
@@ -30,6 +35,7 @@ import app.nuta.core.models.PlayerStatus
 import app.nuta.resources.*
 import app.nuta.ui.Cover
 import app.nuta.ui.EmptyState
+import app.nuta.ui.GlyphButton
 import app.nuta.ui.Heading
 import app.nuta.ui.ScrollableLazyColumn
 import app.nuta.ui.SectionLabel
@@ -41,11 +47,9 @@ import app.nuta.ui.trackListKeys
 import app.nuta.ui.theme.LocalNutaPalette
 import kotlinx.coroutines.launch
 import org.jetbrains.compose.resources.stringResource
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.material.MaterialTheme
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.size
 
 @Composable
 internal fun QueueScreen(state: PlayerState, container: AppContainer) {
@@ -53,16 +57,26 @@ internal fun QueueScreen(state: PlayerState, container: AppContainer) {
     val scope = rememberCoroutineScope()
     val listState = rememberLazyListState()
     val reorder = rememberListReorderState(listState)
+    // Jedno przypadkowe stuknięcie kasowało całą kolejkę bez możliwości cofnięcia.
+    var confirmClear by remember { mutableStateOf(false) }
+    if (confirmClear) AlertDialog(
+        onDismissRequest = { confirmClear = false },
+        title = { Text(stringResource(Res.string.clear_queue_confirm)) },
+        confirmButton = {
+            Button(onClick = { confirmClear = false; scope.launch { container.audioPlayer.clearQueue() } }) { Text(stringResource(Res.string.clear_queue)) }
+        },
+        dismissButton = { OutlinedButton(onClick = { confirmClear = false }) { Text(stringResource(Res.string.cancel)) } },
+    )
     Column(Modifier.fillMaxSize()) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Spacer(Modifier.weight(1f))
             if (state.queue.isNotEmpty()) {
-                OutlinedButton(onClick = { scope.launch { container.audioPlayer.clearQueue() } }) {
+                OutlinedButton(onClick = { confirmClear = true }) {
                     Text(stringResource(Res.string.clear_queue))
                 }
             }
         }
-        Spacer(Modifier.height(14.dp))
+        Spacer(Modifier.height(8.dp))
         if (state.queue.isEmpty()) {
             EmptyState(stringResource(Res.string.queue_empty))
         } else {
@@ -86,7 +100,7 @@ internal fun QueueScreen(state: PlayerState, container: AppContainer) {
                                 .clickable {
                                     scope.launch { container.audioPlayer.playAt(index) }
                                 }
-                                .padding(horizontal = 12.dp, vertical = 10.dp),
+                                .padding(start = 12.dp, top = 4.dp, bottom = 4.dp),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
                             Text(
@@ -104,7 +118,7 @@ internal fun QueueScreen(state: PlayerState, container: AppContainer) {
                                 modifier = Modifier.width(38.dp),
                             )
                             Column(Modifier.weight(1f)) {
-                                Text(item.title, fontWeight = if (active) FontWeight.Bold else FontWeight.Normal, maxLines = 3, overflow = TextOverflow.Clip, softWrap = true, modifier = Modifier.fillMaxWidth())
+                                Text(item.title, fontWeight = if (active) FontWeight.Bold else FontWeight.Normal, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.fillMaxWidth())
                                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                                     Text(
                                         buildString {
@@ -117,7 +131,7 @@ internal fun QueueScreen(state: PlayerState, container: AppContainer) {
                                         },
                                         color = palette.muted,
                                         fontSize = 12.sp,
-                                        maxLines = 2,
+                                        maxLines = 1,
                                         overflow = TextOverflow.Ellipsis,
                                         modifier = Modifier.weight(1f),
                                     )
@@ -126,12 +140,9 @@ internal fun QueueScreen(state: PlayerState, container: AppContainer) {
                                 }
                             }
                             ReorderHandle(reorder, index) { from, to -> scope.launch { container.audioPlayer.moveInQueue(from, to) } }
-                            Text(
-                                "✕",
-                                color = palette.muted,
-                                modifier = Modifier.size(32.dp).clickable { scope.launch { container.audioPlayer.removeFromQueue(index) } },
-                                textAlign = TextAlign.Center,
-                            )
+                            GlyphButton("✕", stringResource(Res.string.remove_from_list), palette.muted, 16.sp) {
+                                scope.launch { container.audioPlayer.removeFromQueue(index) }
+                            }
                         }
                     }
             }

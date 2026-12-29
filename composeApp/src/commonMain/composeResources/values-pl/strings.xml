@@ -6,7 +6,7 @@
     <string name="nav_liked_short">Lubię</string>
     <string name="nav_search">Wyszukiwanie</string>
     <string name="nav_search_short">Szukaj</string>
-    <string name="nav_queue">Player</string>
+    <string name="nav_queue">Kolejka</string>
     <string name="nav_settings">Ustawienia</string>
     <string name="nav_settings_short">Ustaw.</string>
     <string name="nav_diagnostics">Diagnostyka</string>
@@ -163,6 +163,8 @@
     <string name="similar_mode_on">Dobieraj podobne utwory</string>
     <string name="similar_mode_off">Przestań dobierać podobne</string>
     <string name="shuffle_queue">Wymieszaj kolejkę</string>
+    <string name="remove_from_list">Usuń z listy</string>
+    <string name="clear_queue_confirm">Wyczyścić całą kolejkę?</string>
     <string name="retry">Ponów</string>
     <string name="listenbrainz_token_invalid">Token ListenBrainz jest nieprawidłowy — wpisz go ponownie w Ustawieniach</string>
     <string name="listenbrainz_token_unreadable">Nie udało się odczytać zapisanego tokenu — wpisz go ponownie</string>
@@ -212,9 +214,9 @@
     <string name="lyrics_none">Brak tekstu</string>
     <string name="stats_activity_total">Odsłuchania: %1$d</string>
     <string name="nav_history">Historia</string>
-    <string name="sort_recent">↓ Ostatnio dodane</string>
-    <string name="sort_title">↓ Tytuł</string>
-    <string name="sort_artist">↓ Wykonawca</string>
+    <string name="sort_recent">Sortuj: ostatnio dodane</string>
+    <string name="sort_title">Sortuj: tytuł</string>
+    <string name="sort_artist">Sortuj: wykonawca</string>
     <string name="home_open_history">Historia</string>
     <string name="history_empty">Brak odsłuchań</string>
     <string name="history_load_older">Załaduj starsze</string>

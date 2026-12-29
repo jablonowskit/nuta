@@ -13,9 +13,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.material.Button
 import androidx.compose.material.DropdownMenuItem
 import androidx.compose.material.MaterialTheme
@@ -31,7 +29,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -47,6 +44,7 @@ import app.nuta.ui.OverflowMenu
 import app.nuta.ui.EmptyState
 import app.nuta.ui.OfflinePlaylistId
 import app.nuta.ui.OpenOfflineButton
+import app.nuta.ui.GlyphButton
 import app.nuta.ui.Heading
 import app.nuta.ui.PlaylistCard
 import app.nuta.ui.ReorderHandle
@@ -197,7 +195,7 @@ private fun PlaylistEditor(playlist: Playlist, container: AppContainer, onTracks
                 Modifier.fillMaxWidth()
                     .reorderableRow(reorder, index)
                     .background(if (reorder.draggingIndex == index) MaterialTheme.colors.surface else Color.Transparent)
-                    .padding(horizontal = 12.dp, vertical = 8.dp),
+                    .padding(start = 12.dp, top = 2.dp, bottom = 2.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Column(Modifier.weight(1f)) {
@@ -209,16 +207,11 @@ private fun PlaylistEditor(playlist: Playlist, container: AppContainer, onTracks
                         container.spotifyRepository.moveInPlaylist(playlist.id, tracks, from, to)
                     }
                 }
-                Text(
-                    "✕",
-                    color = palette.muted,
-                    textAlign = TextAlign.Center,
-                    modifier = Modifier.size(32.dp).clickable(enabled = !saving) {
-                        save(tracks.filterIndexed { i, _ -> i != index }) {
-                            container.spotifyRepository.removeFromPlaylist(playlist.id, tracks, index)
-                        }
-                    },
-                )
+                GlyphButton("✕", stringResource(Res.string.remove_from_list), palette.muted, 16.sp, enabled = !saving) {
+                    save(tracks.filterIndexed { i, _ -> i != index }) {
+                        container.spotifyRepository.removeFromPlaylist(playlist.id, tracks, index)
+                    }
+                }
             }
         }
     }

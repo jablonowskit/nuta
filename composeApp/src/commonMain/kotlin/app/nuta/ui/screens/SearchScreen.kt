@@ -58,7 +58,14 @@ import androidx.compose.foundation.clickable
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.horizontalScroll
-import kotlinx.coroutines.delay
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.runtime.remember
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.text.input.ImeAction
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.withTimeoutOrNull
 
 @Composable
 internal fun SearchScreen(
@@ -73,6 +80,8 @@ internal fun SearchScreen(
     val scope = rememberCoroutineScope()
     val playerState by container.audioPlayer.state.collectAsState()
     val currentState by rememberUpdatedState(state)
+    val submitted = remember { MutableStateFlow<String?>(null) }
+    val focusManager = LocalFocusManager.current
     val searchUnknownError = stringResource(Res.string.search_unknown_error)
     val settings by container.playbackSettings.settings.collectAsState()
     suspend fun playTrack(track: Track) {
@@ -130,7 +139,9 @@ internal fun SearchScreen(
             currentState.resultDataSource == settings.dataSource && !currentState.result.playlistsLoading &&
             !currentState.result.tracksLoading
         ) return@LaunchedEffect
-        delay(2_000)
+        // Lupa na klawiaturze pomija czekanie na koniec pisania.
+        withTimeoutOrNull(2_000) { submitted.first { it == submittedQuery } }
+        submitted.value = null
         // Ustawiane DOPIERO po debounce: przy szybkim pisaniu każdy poprzedni LaunchedEffect
         // jest anulowany, zanim tu dotrze, więc spinner nie miga po każdym znaku — tylko gdy
         // zapytanie faktycznie ruszyło do sieci. Bez tego pola ekran przez cały czas
@@ -206,6 +217,11 @@ internal fun SearchScreen(
             label = { Text(stringResource(Res.string.search_placeholder)) },
             modifier = Modifier.fillMaxWidth().trackTextInputFocus(),
             singleLine = true,
+            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+            keyboardActions = KeyboardActions(onSearch = {
+                submitted.value = state.query
+                focusManager.clearFocus()
+            }),
         )
         BoxWithConstraints(Modifier.fillMaxWidth()) {
             if (maxWidth < 380.dp) {
