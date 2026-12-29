@@ -2,13 +2,13 @@
     <!-- Nawigacja -->
     <string name="nav_home">Start</string>
     <string name="nav_playlists">Biblioteka</string>
+    <string name="library_playlists">Playlisty</string>
+    <string name="player_lyrics">Tekst</string>
     <string name="nav_liked">Ulubione</string>
-    <string name="nav_liked_short">Lubię</string>
     <string name="nav_search">Wyszukiwanie</string>
     <string name="nav_search_short">Szukaj</string>
     <string name="nav_queue">Kolejka</string>
     <string name="nav_settings">Ustawienia</string>
-    <string name="nav_settings_short">Ustaw.</string>
     <string name="nav_diagnostics">Diagnostyka</string>
     <string name="sidebar_navigation">NAWIGACJA</string>
     <string name="sidebar_phase">Faza 1 • Linux-first</string>
@@ -105,8 +105,8 @@
     <string name="theme_midnight">Północ</string>
     <string name="theme_vinyl">Winyl</string>
     <string name="theme_ember">Żar</string>
-    <string name="cassette_background_title">Tło: kaseta</string>
-    <string name="cassette_background_desc">Przygaszona kaseta magnetofonowa pod treścią. Szpule kręcą się podczas odtwarzania, a taśma przewija się wraz z utworem.</string>
+    <string name="cassette_background_title">Kaseta</string>
+    <string name="cassette_background_desc">Na telefonie: duża kaseta na ekranie odtwarzania, a po wyłączeniu sama okładka. Na komputerze: przygaszona kaseta pod treścią. Szpule kręcą się podczas odtwarzania, a taśma przewija się wraz z utworem.</string>
     <string name="loudness_title">Wyrównaj głośność</string>
     <string name="loudness_desc">Domyślnie wyłączone; korekcja może zmienić dynamikę utworu</string>
     <string name="loudness_off">Wyłączone</string>
@@ -158,8 +158,6 @@
     <string name="player_unlike">Usuń z ulubionych</string>
     <string name="player_collapse">Zwiń odtwarzacz</string>
     <string name="more_actions">Więcej opcji</string>
-    <string name="lyrics_show">Pokaż tekst</string>
-    <string name="lyrics_hide">Ukryj tekst</string>
     <string name="similar_mode_on">Dobieraj podobne utwory</string>
     <string name="similar_mode_off">Przestań dobierać podobne</string>
     <string name="shuffle_queue">Wymieszaj kolejkę</string>

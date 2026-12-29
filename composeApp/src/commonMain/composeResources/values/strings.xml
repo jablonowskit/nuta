@@ -2,13 +2,13 @@
     <!-- Navigation -->
     <string name="nav_home">Home</string>
     <string name="nav_playlists">Library</string>
+    <string name="library_playlists">Playlists</string>
+    <string name="player_lyrics">Lyrics</string>
     <string name="nav_liked">Liked</string>
-    <string name="nav_liked_short">Liked</string>
     <string name="nav_search">Search</string>
     <string name="nav_search_short">Search</string>
     <string name="nav_queue">Queue</string>
     <string name="nav_settings">Settings</string>
-    <string name="nav_settings_short">Settings</string>
     <string name="nav_diagnostics">Diagnostics</string>
     <string name="sidebar_navigation">NAVIGATION</string>
     <string name="sidebar_phase">Phase 1 • Linux-first</string>
@@ -103,8 +103,8 @@
     <string name="theme_midnight">Midnight</string>
     <string name="theme_vinyl">Vinyl</string>
     <string name="theme_ember">Ember</string>
-    <string name="cassette_background_title">Background: cassette</string>
-    <string name="cassette_background_desc">A dimmed cassette tape behind the content. Reels spin while playing and the tape winds along with the track.</string>
+    <string name="cassette_background_title">Cassette</string>
+    <string name="cassette_background_desc">On the phone: a large cassette on the player screen; when off, just the cover. On the computer: a dimmed cassette behind the content. Reels spin while playing and the tape winds along with the track.</string>
     <string name="loudness_title">Loudness normalization</string>
     <string name="loudness_desc">Off by default; correction can alter track dynamics</string>
     <string name="loudness_off">Off</string>
@@ -156,8 +156,6 @@
     <string name="player_unlike">Remove from liked</string>
     <string name="player_collapse">Collapse player</string>
     <string name="more_actions">More options</string>
-    <string name="lyrics_show">Show lyrics</string>
-    <string name="lyrics_hide">Hide lyrics</string>
     <string name="similar_mode_on">Keep adding similar tracks</string>
     <string name="similar_mode_off">Stop adding similar tracks</string>
     <string name="shuffle_queue">Shuffle queue</string>

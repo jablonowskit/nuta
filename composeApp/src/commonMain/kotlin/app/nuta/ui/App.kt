@@ -3,7 +3,15 @@ package app.nuta.ui
 import app.nuta.update.AppUpdater
 import app.nuta.update.UpdateState
 import app.nuta.core.BuildInfo
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.background
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.material.Icon
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -265,7 +273,7 @@ private fun NutaAppContent(container: AppContainer) {
         // „Ponów” po nieudanym otwarciu playlisty/wykonawcy ma powtórzyć TO otwarcie — wcześniej
         // przeładowywało listy na Start, a użytkownik lądował z powrotem na zakładce bez playlisty.
         var retryOpen by remember { mutableStateOf<(() -> Unit)?>(null) }
-        PlatformBackHandler(enabled = loading || retryOpen != null || selectedPlaylist != null || destinationHistory.isNotEmpty() || destination != Destination.HOME) {
+        fun goBack() {
             if (loading || retryOpen != null) {
                 // „wstecz” w trakcie otwierania (albo na błędzie otwarcia) rezygnuje z otwarcia
                 openJob?.cancel()
@@ -279,6 +287,7 @@ private fun NutaAppContent(container: AppContainer) {
                 destination = destinationHistory.removeLastOrNull() ?: Destination.HOME
             }
         }
+        PlatformBackHandler(enabled = loading || retryOpen != null || selectedPlaylist != null || destinationHistory.isNotEmpty() || destination != Destination.HOME, onBack = ::goBack)
         var playlists by remember { mutableStateOf<List<Playlist>>(emptyList()) }
         var savedPlaylists by remember { mutableStateOf<List<Playlist>>(emptyList()) }
         var savedPlaylistsLoaded by remember { mutableStateOf(false) }
@@ -296,6 +305,12 @@ private fun NutaAppContent(container: AppContainer) {
         // Stan trybu podobnych (♬+) żyje w QueueContinuation — dokładanie działa też przy zgaszonym ekranie.
         val similar by container.queueContinuation.state.collectAsState()
         var lyricsVisible by rememberSaveable { mutableStateOf(false) }
+        // Telefon: pełny ekran odtwarzania nad zakładkami (rememberSaveable — przeżywa obrót).
+        var nowPlayingOpen by rememberSaveable { mutableStateOf(false) }
+        var nowPlayingView by rememberSaveable { mutableStateOf(NowPlayingView.COVER) }
+        // Biblioteka na telefonie wraca do ostatnio oglądanej części: playlist albo polubionych.
+        var libraryPart by rememberSaveable { mutableStateOf(Destination.PLAYLISTS) }
+        LaunchedEffect(destination) { if (destination in LibraryDestinations) libraryPart = destination }
         var currentTrackLiked by remember { mutableStateOf(false) }
         // tylko stan ręcznego kliknięcia — celowo NIE dzielony z tłowym sprawdzaniem "czy polubione"
         // przy zmianie utworu; gdyby to sprawdzenie się zawiesiło, nie może trwale zablokować przycisku
@@ -590,16 +605,28 @@ private fun NutaAppContent(container: AppContainer) {
             BoxWithConstraints(Modifier.fillMaxSize()) {
             // Leave enough room for the desktop sidebar and player controls.
             val compact = maxWidth < 960.dp
-            Column(Modifier.fillMaxSize()) {
-                TopBar(compact, container.appUpdater) { navigate(Destination.SETTINGS) }
+            val nowPlayingVisible = compact && nowPlayingOpen
+            // Zasłonięte listy znikają też dla czytnika ekranu.
+            Column(Modifier.fillMaxSize().then(if (nowPlayingVisible) Modifier.clearAndSetSemantics {} else Modifier)) {
+                if (compact) {
+                    CompactTopBar(
+                        title = compactTitle(destination),
+                        onBack = if (selectedPlaylist == null && destination !in TabDestinations) ::goBack else null,
+                        updater = container.appUpdater,
+                        onOpenSettings = { navigate(Destination.SETTINGS) }.takeIf { destination != Destination.SETTINGS },
+                    )
+                } else TopBar(container.appUpdater) { navigate(Destination.SETTINGS) }
                 Row(Modifier.weight(1f).fillMaxWidth()) {
                     if (!compact) Sidebar(destination) {
                         navigate(it)
                         container.logger.debug("Navigation", "destination_changed", "Zmieniono ekran", fields = mapOf("destination" to it.name))
                     }
                     if (!compact) Divider(Modifier.fillMaxHeight().width(1.dp), color = LocalNutaPalette.current.divider)
-                    Box(Modifier.weight(1f).fillMaxHeight().padding(if (compact) 12.dp else 24.dp)) {
-                        if (playbackSettings.cassetteBackground) {
+                    Column(Modifier.weight(1f).fillMaxHeight()) {
+                    if (compact && selectedPlaylist == null && destination in LibraryDestinations) LibraryTabs(destination, ::navigate)
+                    Box(Modifier.weight(1f).fillMaxWidth().padding(if (compact) 12.dp else 24.dp)) {
+                        // Na telefonie kaseta jest na ekranie odtwarzania, a listy zostają czytelne.
+                        if (playbackSettings.cassetteBackground && !compact) {
                             CassetteBackground(
                                 playing = playerState.status == PlayerStatus.PLAYING,
                                 progress = if (playerState.durationMs > 0) playerState.positionMs.toFloat() / playerState.durationMs else 0f,
@@ -678,6 +705,7 @@ private fun NutaAppContent(container: AppContainer) {
                             } }
                         }
                     }
+                    }
                 }
                 val openQueue = { navigate(Destination.QUEUE) }
                 // Player jest częścią chrome'u aplikacji: widoczny na każdej zakładce, gdy jest co grać.
@@ -687,13 +715,14 @@ private fun NutaAppContent(container: AppContainer) {
                     container.playbackSettings.update { current -> current.copy(playerCollapsed = it) }
                 }
                 if (compact) {
-                    // Przy otwartej klawiaturze rozwinięty player zasłaniał całe miejsce na wyniki wyszukiwania.
-                    val keyboardOpen = WindowInsets.ime.getBottom(LocalDensity.current) > 0
-                    if (showPlayerBar) {
+                    if (playerState.currentTrack != null) {
                         Divider(color = LocalNutaPalette.current.divider)
-                        CompactPlayerBar(playerState, container, similar, container.queueContinuation::setSimilarMode, openQueue, displayedTrackLiked, favoriteLoading, toggleCurrentTrackLiked, playbackSettings.playerCollapsed || keyboardOpen, setCollapsed, lyricsVisible, { lyricsVisible = it })
+                        MiniPlayerBar(playerState, container) { nowPlayingView = NowPlayingView.COVER; nowPlayingOpen = true }
                     }
-                    BottomNavigation(destination) { navigate(it) }
+                    // Podczas pisania zakładki ustępują miejsca wynikom wyszukiwania.
+                    if (WindowInsets.ime.getBottom(LocalDensity.current) == 0) {
+                        BottomNavigation(destination) { navigate(if (it == Destination.PLAYLISTS) libraryPart else it) }
+                    }
                 } else if (showPlayerBar) {
                     Divider(color = LocalNutaPalette.current.divider)
                     // Pasek desktopowy ma stałe 82 dp — tekst idzie nad nim, nie w nim.
@@ -716,6 +745,21 @@ private fun NutaAppContent(container: AppContainer) {
                         onLyricsVisibleChange = { lyricsVisible = it },
                     )
                 }
+            }
+            AnimatedVisibility(nowPlayingVisible, enter = slideInVertically { it }, exit = slideOutVertically { it }) {
+                NowPlayingScreen(
+                    state = playerState,
+                    container = container,
+                    similar = similar,
+                    onSimilarModeChange = container.queueContinuation::setSimilarMode,
+                    isLiked = displayedTrackLiked,
+                    favoriteLoading = favoriteLoading,
+                    onToggleLiked = toggleCurrentTrackLiked,
+                    view = nowPlayingView,
+                    onViewChange = { nowPlayingView = it },
+                    showCassette = playbackSettings.cassetteBackground,
+                    onClose = { nowPlayingOpen = false },
+                )
             }
             }
 
@@ -760,6 +804,10 @@ private fun NutaAppContent(container: AppContainer) {
             }
         }
     }
+
+/** Zakładki telefonu; reszta ekranów otwiera się z nich i ma strzałkę powrotu. */
+private val LibraryDestinations = setOf(Destination.PLAYLISTS, Destination.LIKED)
+private val TabDestinations = LibraryDestinations + Destination.HOME + Destination.SEARCH
 
 /** Zakładki, które bez sesji Spotify nie mają czego pokazać. */
 private val SpotifyDestinations = setOf(Destination.HOME, Destination.PLAYLISTS, Destination.LIKED, Destination.SEARCH)
@@ -890,7 +938,7 @@ private fun AddToPlaylistDialog(
 }
 
 @Composable
-private fun TopBar(compact: Boolean, updater: AppUpdater?, onOpenUpdate: () -> Unit) {
+private fun TopBar(updater: AppUpdater?, onOpenUpdate: () -> Unit) {
     val palette = LocalNutaPalette.current
     Row(
         Modifier.fillMaxWidth().height(56.dp).background(palette.chrome).padding(horizontal = 20.dp),
@@ -898,7 +946,7 @@ private fun TopBar(compact: Boolean, updater: AppUpdater?, onOpenUpdate: () -> U
     ) {
         Text("Nuta", fontSize = 22.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colors.primary)
         Spacer(Modifier.width(12.dp))
-        if (!compact) Text(stringResource(Res.string.app_tagline), color = palette.muted, fontSize = 13.sp)
+        Text(stringResource(Res.string.app_tagline), color = palette.muted, fontSize = 13.sp)
         Spacer(Modifier.weight(1f))
         Text(
             "v${BuildInfo.VERSION_NAME} · ${BuildInfo.GIT_SHA}",
@@ -906,18 +954,66 @@ private fun TopBar(compact: Boolean, updater: AppUpdater?, onOpenUpdate: () -> U
             fontWeight = FontWeight.Bold,
             fontSize = 11.sp,
         )
-        if (updater != null) {
-            // raz na start aplikacji; szczegóły i instalacja w Ustawieniach
-            LaunchedEffect(updater) { if (updater.state.value == UpdateState.Idle) updater.check() }
-            val update by updater.state.collectAsState()
-            (update as? UpdateState.Available)?.let { available ->
-                Text(
-                    "↑ ${available.version}",
-                    color = MaterialTheme.colors.primary,
-                    fontWeight = FontWeight.Bold,
-                    fontSize = 11.sp,
-                    modifier = Modifier.clickable(onClick = onOpenUpdate).padding(start = 8.dp, top = 6.dp, bottom = 6.dp),
-                )
+        UpdateBadge(updater, onOpenUpdate)
+    }
+}
+
+/** Nagłówek telefonu: nazwa ekranu i ustawienia. Numer wersji jest w Ustawieniach. */
+@Composable
+private fun CompactTopBar(title: String, onBack: (() -> Unit)?, updater: AppUpdater?, onOpenSettings: (() -> Unit)?) {
+    val palette = LocalNutaPalette.current
+    Row(
+        Modifier.fillMaxWidth().height(TouchTarget).background(palette.chrome).padding(start = if (onBack == null) 16.dp else 0.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        if (onBack != null) IconAction(NutaIcons.Back, stringResource(Res.string.back), palette.onBackground, onClick = onBack)
+        Text(title, fontSize = 20.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+        if (onOpenSettings != null) {
+            UpdateBadge(updater, onOpenSettings)
+            IconAction(NutaIcons.Settings, stringResource(Res.string.nav_settings), palette.muted, onClick = onOpenSettings)
+        }
+    }
+}
+
+@Composable
+private fun compactTitle(destination: Destination): String =
+    if (destination in LibraryDestinations) stringResource(Res.string.nav_playlists) else destinationLabel(destination)
+
+/** „↑ wersja”, gdy jest aktualizacja; szczegóły i instalacja w Ustawieniach. */
+@Composable
+private fun UpdateBadge(updater: AppUpdater?, onOpenUpdate: () -> Unit) {
+    if (updater == null) return
+    // raz na start aplikacji
+    LaunchedEffect(updater) { if (updater.state.value == UpdateState.Idle) updater.check() }
+    val update by updater.state.collectAsState()
+    (update as? UpdateState.Available)?.let { available ->
+        Text(
+            "↑ ${available.version}",
+            color = MaterialTheme.colors.primary,
+            fontWeight = FontWeight.Bold,
+            fontSize = 11.sp,
+            modifier = Modifier.clickable(onClick = onOpenUpdate).padding(start = 8.dp, top = 6.dp, bottom = 6.dp),
+        )
+    }
+}
+
+/** Przełącznik części Biblioteki na telefonie. */
+@Composable
+private fun LibraryTabs(selected: Destination, onSelect: (Destination) -> Unit) {
+    val palette = LocalNutaPalette.current
+    Row(Modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        listOf(
+            Destination.PLAYLISTS to stringResource(Res.string.library_playlists),
+            Destination.LIKED to stringResource(Res.string.nav_liked),
+        ).forEach { (item, label) ->
+            val active = item == selected
+            Box(
+                Modifier.weight(1f).height(44.dp).clip(RoundedCornerShape(22.dp))
+                    .background(if (active) palette.activeHighlight else palette.surface)
+                    .selectable(active, role = Role.Tab) { onSelect(item) },
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(label, color = if (active) MaterialTheme.colors.primary else palette.onBackground, fontWeight = if (active) FontWeight.Bold else FontWeight.Normal, fontSize = 14.sp)
             }
         }
     }
@@ -926,31 +1022,27 @@ private fun TopBar(compact: Boolean, updater: AppUpdater?, onOpenUpdate: () -> U
 @Composable
 private fun BottomNavigation(selected: Destination, onSelect: (Destination) -> Unit) {
     val palette = LocalNutaPalette.current
-    val labels = mapOf(
-        Destination.HOME to stringResource(Res.string.nav_home),
-        Destination.PLAYLISTS to stringResource(Res.string.nav_playlists),
-        Destination.LIKED to stringResource(Res.string.nav_liked_short),
-        Destination.SEARCH to stringResource(Res.string.nav_search_short),
-        Destination.QUEUE to stringResource(Res.string.nav_queue),
-        Destination.SETTINGS to stringResource(Res.string.nav_settings_short),
-    )
-    Row(Modifier.fillMaxWidth().height(58.dp).background(palette.chrome).padding(horizontal = 4.dp)) {
-        // Statystyki: na telefonie przez przycisk na ekranie głównym (siódma zakładka nie mieści się w pasku).
-        Destination.entries.filter { it != Destination.DIAGNOSTICS && it != Destination.STATS && it != Destination.HISTORY }.forEach { item ->
-            val active = item == selected
-            Box(
-                Modifier.weight(1f).fillMaxHeight().clickable { onSelect(item) }
-                    .background(if (active) palette.activeHighlight else Color.Transparent),
-                contentAlignment = Alignment.Center,
+    // Statystyki i Historia otwierają się ze Startu, więc podświetlają Start.
+    val current = when (selected) {
+        in LibraryDestinations -> Destination.PLAYLISTS
+        Destination.STATS, Destination.HISTORY -> Destination.HOME
+        else -> selected
+    }
+    Row(Modifier.fillMaxWidth().height(56.dp).background(palette.chrome)) {
+        listOf(
+            Triple(Destination.HOME, NutaIcons.Home, stringResource(Res.string.nav_home)),
+            Triple(Destination.SEARCH, NutaIcons.Search, stringResource(Res.string.nav_search_short)),
+            Triple(Destination.PLAYLISTS, NutaIcons.Library, stringResource(Res.string.nav_playlists)),
+        ).forEach { (item, icon, label) ->
+            val active = item == current
+            val color = if (active) MaterialTheme.colors.primary else palette.muted
+            Column(
+                Modifier.weight(1f).fillMaxHeight().selectable(active, role = Role.Tab) { onSelect(item) },
+                Arrangement.Center,
+                Alignment.CenterHorizontally,
             ) {
-                Text(
-                    labels.getValue(item),
-                    color = if (active) MaterialTheme.colors.primary else palette.onBackground,
-                    fontSize = 11.sp,
-                    fontWeight = if (active) FontWeight.Bold else FontWeight.Normal,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
+                Icon(icon, contentDescription = null, tint = color, modifier = Modifier.size(24.dp))
+                Text(label, color = color, fontSize = 12.sp, fontWeight = if (active) FontWeight.Bold else FontWeight.Normal, maxLines = 1)
             }
         }
     }

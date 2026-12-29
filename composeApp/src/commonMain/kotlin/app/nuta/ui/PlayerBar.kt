@@ -1,9 +1,7 @@
 package app.nuta.ui
 
-import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.layout.Arrangement
@@ -17,7 +15,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.Button
 import androidx.compose.material.ButtonDefaults
 import androidx.compose.material.MaterialTheme
@@ -30,14 +27,12 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.lerp
-import androidx.compose.animation.animateColorAsState
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
@@ -61,7 +56,7 @@ import kotlinx.coroutines.launch
 import org.jetbrains.compose.resources.stringResource
 
 /** Znak ze znacznikiem U+FE0E: bez niego telefon rysuje serce i pauzę jako kolorowe emoji. */
-private const val HeartGlyph = "♥\uFE0E"
+internal const val HeartGlyph = "♥\uFE0E"
 private const val PauseGlyph = "⏸\uFE0E"
 
 @Composable
@@ -83,7 +78,7 @@ private fun CompactPlayButton(state: PlayerState, container: AppContainer, promi
 }
 
 @Composable
-private fun CompactTransportRow(state: PlayerState, container: AppContainer) {
+internal fun CompactTransportRow(state: PlayerState, container: AppContainer) {
     val scope = rememberCoroutineScope()
     val enabled = state.currentTrack != null
     val color = if (enabled) Color.White else LocalNutaPalette.current.onMuted
@@ -103,29 +98,24 @@ private fun CompactTransportRow(state: PlayerState, container: AppContainer) {
     }
 }
 
-/** Rzadziej używane akcje rozwiniętego playera na telefonie — z nazwami zamiast samych znaków. */
+/** Rzadziej używane akcje ekranu odtwarzania na telefonie — z nazwami zamiast samych znaków. */
 @Composable
-private fun CompactPlayerMenu(
+internal fun CompactPlayerMenu(
     state: PlayerState,
     container: AppContainer,
     similar: SimilarState,
     onSimilarModeChange: (Boolean) -> Unit,
     onOpenQueue: () -> Unit,
-    lyricsVisible: Boolean,
-    onLyricsVisibleChange: (Boolean) -> Unit,
 ) {
     val scope = rememberCoroutineScope()
     val timer by container.sleepTimer.state.collectAsState()
     var timerOpen by remember { mutableStateOf(false) }
     val track = state.currentTrack
-    val anyActive = lyricsVisible || similar.active || timer != SleepTimerState.Off
+    val anyActive = similar.active || timer != SleepTimerState.Off
     Box {
         OverflowMenu(stringResource(Res.string.more_actions), if (anyActive) MaterialTheme.colors.primary else Color.White) { close ->
             if (track != null) {
                 VersionMenuItem(track, close)
-                DropdownMenuItem(onClick = { close(); onLyricsVisibleChange(!lyricsVisible) }) {
-                    Text(stringResource(if (lyricsVisible) Res.string.lyrics_hide else Res.string.lyrics_show))
-                }
                 DropdownMenuItem(onClick = { close(); openMusicVideo(track) }) { Text(stringResource(Res.string.music_video)) }
                 DropdownMenuItem(onClick = {
                     close()
@@ -144,164 +134,85 @@ private fun CompactPlayerMenu(
     }
 }
 
+/** Pasek z utworem nad zakładkami telefonu. Dotknięcie albo przeciągnięcie w górę otwiera [NowPlayingScreen]. */
 @Composable
-internal fun CompactPlayerBar(
-    state: PlayerState,
-    container: AppContainer,
-    similar: SimilarState,
-    onSimilarModeChange: (Boolean) -> Unit,
-    onOpenQueue: () -> Unit,
-    isLiked: Boolean,
-    favoriteLoading: Boolean,
-    onToggleLiked: () -> Unit,
-    collapsed: Boolean,
-    onCollapsedChange: (Boolean) -> Unit,
-    lyricsVisible: Boolean = false,
-    onLyricsVisibleChange: (Boolean) -> Unit = {},
-) {
+internal fun MiniPlayerBar(state: PlayerState, container: AppContainer, onOpen: () -> Unit) {
     val palette = LocalNutaPalette.current
     val scope = rememberCoroutineScope()
     val track = state.currentTrack
+    val open by rememberUpdatedState(onOpen)
     val dragThresholdPx = with(LocalDensity.current) { 24.dp.toPx() }
-    var dragAccumulated by remember { mutableStateOf(0f) }
-    // Rozwinięty player w odcieniu okładki; zwinięty pasek zostaje w kolorze motywu, żeby nie
-    // migotał przy każdej zmianie utworu na dole ekranu.
-    val coverColor = rememberCoverColor(track?.imageUrl?.takeIf { !collapsed })
-    val background by animateColorAsState(
-        if (coverColor != null && !collapsed) lerp(palette.chrome, coverColor, 0.35f) else palette.chrome,
-    )
-    // Bez stałej wysokości w trybie rozwiniętym: tytuł/wykonawca mogą zająć do 2 linii.
     Column(
         Modifier.fillMaxWidth()
-            .background(background)
-            .pointerInput(collapsed) {
-                // Palec w dół zwija, w górę rozwija. Pasek leży poza LazyColumn treści,
-                // więc gest nie konkuruje ze scrollem listy.
+            .background(palette.chrome)
+            .pointerInput(Unit) {
+                var dragged = 0f
+                // Pasek leży poza LazyColumn treści, więc gest nie konkuruje ze scrollem listy.
                 detectVerticalDragGestures(
-                    onDragStart = { dragAccumulated = 0f },
+                    onDragStart = { dragged = 0f },
+                    onDragEnd = { if (dragged < -dragThresholdPx) open() },
+                ) { _, dy -> dragged += dy }
+            },
+    ) {
+    // Mini-player jak Spotify/YT Music: cienki postęp + jedna linia
+    // [okładka | tytuł/artysta | ▶ ⏭]. Reszta na pełnym ekranie, po dotknięciu.
+    val progress = if (state.durationMs > 0) {
+        (state.positionMs.toFloat() / state.durationMs.toFloat()).coerceIn(0f, 1f)
+    } else 0f
+    Box(Modifier.fillMaxWidth().height(2.dp).background(palette.divider)) {
+        Box(
+            Modifier.fillMaxWidth(progress).height(2.dp)
+                .background(MaterialTheme.colors.primary),
+        )
+    }
+    var swipeAccumulated by remember { mutableStateOf(0f) }
+    val swipeThresholdPx = with(LocalDensity.current) { 64.dp.toPx() }
+    Row(
+        Modifier.fillMaxWidth().height(52.dp)
+            .pointerInput(Unit) {
+                // Przesunięcie w lewo = następny, w prawo = poprzedni (jak Spotify).
+                detectHorizontalDragGestures(
+                    onDragStart = { swipeAccumulated = 0f },
                     onDragEnd = {
-                        if (dragAccumulated > dragThresholdPx) onCollapsedChange(true)
-                        else if (dragAccumulated < -dragThresholdPx) onCollapsedChange(false)
-                        dragAccumulated = 0f
+                        if (swipeAccumulated < -swipeThresholdPx) scope.launch { container.audioPlayer.next() }
+                        else if (swipeAccumulated > swipeThresholdPx) scope.launch { container.audioPlayer.previous() }
+                        swipeAccumulated = 0f
                     },
-                ) { _, dy -> dragAccumulated += dy }
+                ) { _, dx -> swipeAccumulated += dx }
             }
-            .animateContentSize(),
+            .padding(start = 8.dp, end = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
     ) {
-    if (collapsed) {
-        // Mini-player jak Spotify/YT Music: cienki postęp + jedna linia
-        // [okładka | tytuł/artysta | ▶ ⏭]. Reszta kontrolek po przeciągnięciu w górę.
-        val progress = if (state.durationMs > 0) {
-            (state.positionMs.toFloat() / state.durationMs.toFloat()).coerceIn(0f, 1f)
-        } else 0f
-        Box(Modifier.fillMaxWidth().height(2.dp).background(palette.divider)) {
-            Box(
-                Modifier.fillMaxWidth(progress).height(2.dp)
-                    .background(MaterialTheme.colors.primary),
-            )
-        }
-        var swipeAccumulated by remember { mutableStateOf(0f) }
-        val swipeThresholdPx = with(LocalDensity.current) { 64.dp.toPx() }
-        Row(
-            Modifier.fillMaxWidth().height(52.dp)
-                .pointerInput(Unit) {
-                    // Przesunięcie w lewo = następny, w prawo = poprzedni (jak Spotify).
-                    detectHorizontalDragGestures(
-                        onDragStart = { swipeAccumulated = 0f },
-                        onDragEnd = {
-                            if (swipeAccumulated < -swipeThresholdPx) scope.launch { container.audioPlayer.next() }
-                            else if (swipeAccumulated > swipeThresholdPx) scope.launch { container.audioPlayer.previous() }
-                            swipeAccumulated = 0f
-                        },
-                    ) { _, dx -> swipeAccumulated += dx }
-                }
-                .padding(start = 8.dp, end = 4.dp),
-            verticalAlignment = Alignment.CenterVertically,
+        Cover(
+            track?.title ?: "N",
+            track?.imageUrl,
+            Modifier.size(40.dp).clickable { onOpen() },
+        )
+        // weight(1f) zabiera całą wolną szerokość — po prawej zostają tylko dwa małe przyciski.
+        Column(
+            Modifier.weight(1f).padding(start = 10.dp, end = 4.dp).clickable { onOpen() },
         ) {
-            Cover(
-                track?.title ?: "N",
-                track?.imageUrl,
-                Modifier.size(40.dp).clickable { onCollapsedChange(false) },
+            Text(
+                track?.title ?: stringResource(Res.string.nothing_playing),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                softWrap = false,
+                fontWeight = FontWeight.Bold,
+                fontSize = 13.sp,
             )
-            // weight(1f) zabiera całą wolną szerokość — po prawej zostają tylko dwa małe przyciski.
-            Column(
-                Modifier.weight(1f).padding(start = 10.dp, end = 4.dp).clickable { onCollapsedChange(false) },
-            ) {
-                Text(
-                    track?.title ?: stringResource(Res.string.nothing_playing),
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    softWrap = false,
-                    fontWeight = FontWeight.Bold,
-                    fontSize = 13.sp,
-                )
-                Text(
-                    track?.artists?.joinToString() ?: stringResource(Res.string.choose_track),
-                    color = palette.muted,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    softWrap = false,
-                    fontSize = 11.sp,
-                )
-            }
-            CompactPlayButton(state, container, prominent = false)
-            GlyphButton("⏭", stringResource(Res.string.player_next), if (track != null) Color.White else palette.onMuted, 20.sp, enabled = track != null) {
-                scope.launch { container.audioPlayer.next() }
-            }
+            Text(
+                track?.artists?.joinToString() ?: stringResource(Res.string.choose_track),
+                color = palette.muted,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                softWrap = false,
+                fontSize = 11.sp,
+            )
         }
-        return@Column
-    }
-    Column(Modifier.padding(horizontal = 10.dp, vertical = 5.dp)) {
-    // Uchwyt tylko w trybie rozwiniętym — w mini i tak widać, że da się przeciągnąć.
-    val collapseLabel = stringResource(Res.string.player_collapse)
-    Box(
-        Modifier.fillMaxWidth().height(20.dp).clickable { onCollapsedChange(true) }.semantics { contentDescription = collapseLabel },
-        contentAlignment = Alignment.Center,
-    ) {
-        Box(Modifier.width(48.dp).height(5.dp).background(Color.White.copy(alpha = 0.6f), RoundedCornerShape(3.dp)))
-    }
-    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-        val openVersions = LocalVersionPicker.current
-        Column(Modifier.weight(1f).combinedClickable(
-            onLongClick = if (track != null && openVersions != null) ({ openVersions(track) }) else null,
-            onClick = { onOpenQueue() },
-        )) {
-            Text(track?.title ?: stringResource(Res.string.nothing_playing), maxLines = 2, overflow = TextOverflow.Ellipsis, fontWeight = FontWeight.Bold, fontSize = 14.sp)
-            Text(track?.artists?.joinToString() ?: stringResource(Res.string.choose_track), color = palette.muted, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            val timer by container.sleepTimer.state.collectAsState()
-            // Tryby włączone w menu „⋯” muszą być widoczne bez jego otwierania.
-            val details = listOfNotNull(
-                streamDescription(state).takeIf(String::isNotBlank),
-                sleepTimerLabel(timer).takeIf { timer != SleepTimerState.Off },
-                if (similar.active) (if (similar.loading) "♬+ …" else "♬+") else null,
-            ).joinToString(" • ")
-            if (details.isNotEmpty()) Text(details, color = palette.muted, fontSize = 10.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        CompactPlayButton(state, container, prominent = false)
+        GlyphButton("⏭", stringResource(Res.string.player_next), if (track != null) Color.White else palette.onMuted, 20.sp, enabled = track != null) {
+            scope.launch { container.audioPlayer.next() }
         }
-        GlyphButton(
-            if (favoriteLoading) "…" else if (isLiked) HeartGlyph else "♡",
-            stringResource(if (isLiked) Res.string.player_unlike else Res.string.player_like),
-            if (isLiked) Color(0xFFFF4D67) else if (track != null) Color.White else palette.onMuted,
-            26.sp,
-            enabled = track != null && !favoriteLoading,
-            onClick = onToggleLiked,
-        )
-        CompactPlayerMenu(state, container, similar, onSimilarModeChange, onOpenQueue, lyricsVisible, onLyricsVisibleChange)
-    }
-    if (lyricsVisible) LyricsPanel(track, state.positionMs, Modifier.fillMaxWidth().height(240.dp))
-    similar.error?.let {
-        Text("${stringResource(Res.string.radio_failed_prefix)} $it", color = palette.danger, fontSize = 10.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-    }
-    CompactTransportRow(state, container)
-    Row(Modifier.fillMaxWidth().height(38.dp), verticalAlignment = Alignment.CenterVertically) {
-        Text(formatTime(state.positionMs), color = palette.muted, fontSize = 10.sp)
-        PositionSlider(
-            state = state,
-            container = container,
-            enabled = track != null,
-            modifier = Modifier.weight(1f).padding(horizontal = 2.dp),
-        )
-        Text(formatTime(state.durationMs), color = palette.muted, fontSize = 10.sp)
-    }
     }
     }
 }
@@ -313,7 +224,7 @@ internal fun CompactPlayerBar(
  * `seekTo` leci raz, po puszczeniu palca, zamiast przy każdej klatce przeciągania.
  */
 @Composable
-private fun PositionSlider(
+internal fun PositionSlider(
     state: PlayerState,
     container: AppContainer,
     enabled: Boolean,
@@ -359,7 +270,7 @@ private fun PositionSlider(
     )
 }
 
-private fun sleepTimerLabel(timer: SleepTimerState): String = when (timer) {
+internal fun sleepTimerLabel(timer: SleepTimerState): String = when (timer) {
     is SleepTimerState.Countdown -> "☾ ${(timer.remainingMs + 59_999) / 60_000}′"
     SleepTimerState.EndOfTrack -> "☾ ⇥"
     SleepTimerState.Off -> "☾"
@@ -413,7 +324,7 @@ private fun playerSubtitle(track: Track, state: PlayerState): String {
     return listOfNotNull(track.artists.joinToString().takeIf(String::isNotBlank), stream).joinToString(" • ")
 }
 
-private fun streamDescription(state: PlayerState): String = state.streamBitrate?.takeIf { it > 0 }?.let { bitrate ->
+internal fun streamDescription(state: PlayerState): String = state.streamBitrate?.takeIf { it > 0 }?.let { bitrate ->
     val codec = when {
         state.streamCodec.orEmpty().contains("mp4a", ignoreCase = true) -> "AAC"
         state.streamCodec.orEmpty().contains("opus", ignoreCase = true) -> "Opus"

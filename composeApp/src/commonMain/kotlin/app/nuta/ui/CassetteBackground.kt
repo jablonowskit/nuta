@@ -6,6 +6,8 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.State
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.CornerRadius
@@ -32,9 +34,6 @@ import kotlin.math.sqrt
  * szpuli na prawą: promień zwoju rośnie z pierwiastkiem postępu, bo ilość taśmy to pole
  * pierścienia, nie sam promień — inaczej środek utworu wyglądałby jak prawie pełna prawa
  * szpula. Zweryfikowane wizualnie 01.10.2026.
- *
- * Kąt jest czytany w ciele composable (nie tylko w Canvas), żeby każda klatka Animatable
- * wymusiła rekompozycję/przerysowanie.
  */
 @Composable
 fun CassetteBackground(
@@ -48,16 +47,7 @@ fun CassetteBackground(
     val outline = palette.onBackground.copy(alpha = 0.15f)
     val accent = palette.primary
     val hubCutout = palette.background
-    val rotation = remember { Animatable(0f) }
-    LaunchedEffect(playing) {
-        if (!playing) return@LaunchedEffect
-        while (true) {
-            // Ujemny przyrost = obrót przeciwnie do wskazówek zegara (obie szpule tak samo).
-            rotation.animateTo(rotation.value - 360f, tween(durationMillis = 2800, easing = LinearEasing))
-            rotation.snapTo(rotation.value % 360f)
-        }
-    }
-    val angle = rotation.value
+    val angle by rememberReelAngle(playing)
     Canvas(modifier) {
         val upright = cassetteUpright(size)
         val cassette = cassetteSize(size)
@@ -69,13 +59,27 @@ fun CassetteBackground(
     }
 }
 
+/** Kąt szpul; rośnie tylko przy [playing], w pauzie stoi. */
+@Composable
+internal fun rememberReelAngle(playing: Boolean): State<Float> {
+    val rotation = remember { Animatable(0f) }
+    LaunchedEffect(playing) {
+        if (!playing) return@LaunchedEffect
+        while (true) {
+            // Ujemny przyrost = obrót przeciwnie do wskazówek zegara (obie szpule tak samo).
+            rotation.animateTo(rotation.value - 360f, tween(durationMillis = 2800, easing = LinearEasing))
+            rotation.snapTo(rotation.value % 360f)
+        }
+    }
+    return rotation.asState()
+}
+
 /** Kaseta leży wzdłuż dłuższego boku miejsca, które dostała — na telefonie w pionie stoi. */
 internal fun cassetteUpright(area: Size): Boolean = area.height > area.width
 
 /** Wymiary kasety przed obrotem (szerokość = dłuższy bok), największe mieszczące się w [area]. */
-internal fun cassetteSize(area: Size): Size {
+internal fun cassetteSize(area: Size, fill: Float = if (cassetteUpright(area)) 0.94f else 0.8f): Size {
     val upright = cassetteUpright(area)
-    val fill = if (upright) 0.94f else 0.8f
     val along = if (upright) area.height else area.width
     val across = if (upright) area.width else area.height
     val width = min(along * fill, across * fill * CASSETTE_ASPECT)
@@ -155,7 +159,7 @@ private fun DrawScope.drawCassette(
 }
 
 /** Zwój taśmy: wypełniony pierścień + kilka koncentrycznych linii jak nawinięcia. */
-private fun DrawScope.drawTapePack(
+internal fun DrawScope.drawTapePack(
     center: Offset,
     hubRadius: Float,
     outerRadius: Float,
@@ -175,7 +179,7 @@ private fun DrawScope.drawTapePack(
     }
 }
 
-private fun DrawScope.drawReel(center: Offset, radius: Float, angle: Float, color: Color) {
+internal fun DrawScope.drawReel(center: Offset, radius: Float, angle: Float, color: Color) {
     val spokeStroke = Stroke(width = radius * 0.22f, cap = StrokeCap.Round)
     drawCircle(color, radius, center, style = Stroke(width = radius * 0.14f))
     rotate(angle, center) {
