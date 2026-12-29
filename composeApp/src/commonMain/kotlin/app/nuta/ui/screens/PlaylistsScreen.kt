@@ -1,6 +1,7 @@
 package app.nuta.ui.screens
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -16,6 +17,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.material.Button
+import androidx.compose.material.DropdownMenuItem
 import androidx.compose.material.MaterialTheme
 import androidx.compose.material.OutlinedButton
 import androidx.compose.material.Text
@@ -40,6 +42,8 @@ import app.nuta.core.models.Playlist
 import app.nuta.core.models.Track
 import app.nuta.resources.*
 import app.nuta.ui.DownloadAllButton
+import app.nuta.ui.DownloadAllMenuItem
+import app.nuta.ui.OverflowMenu
 import app.nuta.ui.EmptyState
 import app.nuta.ui.OfflinePlaylistId
 import app.nuta.ui.OpenOfflineButton
@@ -98,13 +102,27 @@ internal fun PlaylistDetails(
         }
         Heading(playlist.name, playlist.description)
         Spacer(Modifier.height(16.dp))
-        Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        val canEdit = playlist.editable && (editing || playlist.tracks.isNotEmpty())
+        BoxWithConstraints(Modifier.fillMaxWidth()) {
+        val compact = maxWidth < 520.dp
+        Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
             Button(onClick = { scope.launch { container.audioPlayer.setQueue(playlist.tracks); container.audioPlayer.play() } }) { Text(stringResource(Res.string.play_all), maxLines = 1, softWrap = false) }
+            if (compact) {
+                // W trakcie edycji wyjście z niej musi być na wierzchu, nie w menu.
+                if (editing) OutlinedButton(onClick = { editing = false }) { Text(stringResource(Res.string.playlist_edit_done), maxLines = 1, softWrap = false) }
+                OverflowMenu(stringResource(Res.string.more_actions), MaterialTheme.colors.primary) { close ->
+                    DropdownMenuItem(onClick = { close(); scope.launch { container.audioPlayer.appendToQueue(playlist.tracks) } }) { Text(stringResource(Res.string.add_all_to_queue)) }
+                    if (playlist.id != OfflinePlaylistId) DownloadAllMenuItem(playlist.tracks, close)
+                    if (canEdit && !editing) DropdownMenuItem(onClick = { close(); editing = true }) { Text(stringResource(Res.string.playlist_edit)) }
+                }
+                return@Row
+            }
             OutlinedButton(onClick = { scope.launch { container.audioPlayer.appendToQueue(playlist.tracks) } }) { Text(stringResource(Res.string.add_all_to_queue), maxLines = 1, softWrap = false) }
             if (playlist.id != OfflinePlaylistId) DownloadAllButton(playlist.tracks)
-            if (playlist.editable && (editing || playlist.tracks.isNotEmpty())) OutlinedButton(onClick = { editing = !editing }) {
+            if (canEdit) OutlinedButton(onClick = { editing = !editing }) {
                 Text(stringResource(if (editing) Res.string.playlist_edit_done else Res.string.playlist_edit), maxLines = 1, softWrap = false)
             }
+        }
         }
         Spacer(Modifier.height(16.dp))
         if (editing) {

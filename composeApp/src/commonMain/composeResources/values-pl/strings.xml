@@ -17,9 +17,6 @@
     <!-- Start -->
     <string name="home_title">Dla Ciebie</string>
     <string name="home_subtitle">Rekomendacje z głównej strony Spotify</string>
-    <string name="stat_suggestions">Propozycje</string>
-    <string name="stat_tracks">Utwory</string>
-    <string name="stat_player">Player</string>
     <string name="home_no_recommendations">Spotify nie zwrócił rekomendacji</string>
 
     <!-- Biblioteka / playlisty -->
@@ -151,6 +148,21 @@
     <string name="playback_connect_failed">Nie udało się połączyć z usługą odtwarzania</string>
     <string name="spotify_login_needed">Zaloguj się do Spotify, żeby zobaczyć swoje playlisty i rekomendacje</string>
     <string name="spotify_login">Zaloguj się do Spotify</string>
+    <string name="player_previous">Poprzedni utwór</string>
+    <string name="player_next">Następny utwór</string>
+    <string name="player_play">Odtwórz</string>
+    <string name="player_pause">Pauza</string>
+    <string name="player_back_10">Cofnij o 10 sekund</string>
+    <string name="player_forward_10">Do przodu o 10 sekund</string>
+    <string name="player_like">Dodaj do ulubionych</string>
+    <string name="player_unlike">Usuń z ulubionych</string>
+    <string name="player_collapse">Zwiń odtwarzacz</string>
+    <string name="more_actions">Więcej opcji</string>
+    <string name="lyrics_show">Pokaż tekst</string>
+    <string name="lyrics_hide">Ukryj tekst</string>
+    <string name="similar_mode_on">Dobieraj podobne utwory</string>
+    <string name="similar_mode_off">Przestań dobierać podobne</string>
+    <string name="shuffle_queue">Wymieszaj kolejkę</string>
     <string name="retry">Ponów</string>
     <string name="listenbrainz_token_invalid">Token ListenBrainz jest nieprawidłowy — wpisz go ponownie w Ustawieniach</string>
     <string name="listenbrainz_token_unreadable">Nie udało się odczytać zapisanego tokenu — wpisz go ponownie</string>

@@ -8,12 +8,10 @@ import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -39,10 +37,11 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.nuta.AppContainer
@@ -61,101 +60,87 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import org.jetbrains.compose.resources.stringResource
 
+/** Znak ze znacznikiem U+FE0E: bez niego telefon rysuje serce i pauzę jako kolorowe emoji. */
+private const val HeartGlyph = "♥\uFE0E"
+private const val PauseGlyph = "⏸\uFE0E"
+
 @Composable
-private fun CompactTransportRow(
+private fun CompactPlayButton(state: PlayerState, container: AppContainer, prominent: Boolean) {
+    val scope = rememberCoroutineScope()
+    val playing = state.status == PlayerStatus.PLAYING
+    val loading = state.status == PlayerStatus.LOADING
+    val enabled = state.currentTrack != null && !loading
+    val primary = MaterialTheme.colors.primary
+    GlyphButton(
+        glyph = if (loading) "⏳︎" else if (playing) PauseGlyph else "▶",
+        label = stringResource(if (loading) Res.string.status_buffering else if (playing) Res.string.player_pause else Res.string.player_play),
+        color = if (prominent) LocalNutaPalette.current.onPrimary else primary,
+        fontSize = if (prominent) 28.sp else 22.sp,
+        enabled = enabled,
+        size = if (prominent) 56.dp else TouchTarget,
+        background = if (prominent) primary else Color.Transparent,
+    ) { scope.launch { if (playing) container.audioPlayer.pause() else container.audioPlayer.play() } }
+}
+
+@Composable
+private fun CompactTransportRow(state: PlayerState, container: AppContainer) {
+    val scope = rememberCoroutineScope()
+    val enabled = state.currentTrack != null
+    val color = if (enabled) Color.White else LocalNutaPalette.current.onMuted
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly, verticalAlignment = Alignment.CenterVertically) {
+        GlyphButton("⏮", stringResource(Res.string.player_previous), color, 28.sp, enabled) { scope.launch { container.audioPlayer.previous() } }
+        GlyphButton("⏪︎", stringResource(Res.string.player_back_10), color, 24.sp, enabled) {
+            scope.launch { container.audioPlayer.seekTo((state.positionMs - 10_000).coerceAtLeast(0)) }
+        }
+        CompactPlayButton(state, container, prominent = true)
+        GlyphButton("⏩︎", stringResource(Res.string.player_forward_10), color, 24.sp, enabled) {
+            scope.launch {
+                val target = state.positionMs + 10_000
+                container.audioPlayer.seekTo(if (state.durationMs > 0) target.coerceAtMost(state.durationMs) else target)
+            }
+        }
+        GlyphButton("⏭", stringResource(Res.string.player_next), color, 28.sp, enabled) { scope.launch { container.audioPlayer.next() } }
+    }
+}
+
+/** Rzadziej używane akcje rozwiniętego playera na telefonie — z nazwami zamiast samych znaków. */
+@Composable
+private fun CompactPlayerMenu(
     state: PlayerState,
     container: AppContainer,
-    isLiked: Boolean,
-    favoriteLoading: Boolean,
-    onToggleLiked: () -> Unit,
-    onOpenQueue: () -> Unit,
     similar: SimilarState,
     onSimilarModeChange: (Boolean) -> Unit,
-    // Zwinięty i rozwinięty pasek trzymają "♬+" w tym samym rzędzie co transport
-    // (prev/play/next/like/shuffle). Wcześniej w rozwiniętym trybie żył osobno przy
-    // sliderze pozycji — wyglądało jak osobna linia kontrolek.
-    showSimilarButton: Boolean = true,
+    onOpenQueue: () -> Unit,
+    lyricsVisible: Boolean,
+    onLyricsVisibleChange: (Boolean) -> Unit,
 ) {
-    val palette = LocalNutaPalette.current
     val scope = rememberCoroutineScope()
+    val timer by container.sleepTimer.state.collectAsState()
+    var timerOpen by remember { mutableStateOf(false) }
     val track = state.currentTrack
-    BoxWithConstraints(Modifier.fillMaxWidth()) {
-        val buttonSize = if (maxWidth < 360.dp) 36.dp else 40.dp
-        Column(Modifier.fillMaxWidth()) {
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
-            // Box(contentAlignment = Center) zamiast samego textAlign na Text — textAlign centruje
-            // tylko poziomo. Różne glify (⏸ vs ⏮ vs ♡) mają różne metryki czcionki (ascent/descent),
-            // więc bez jawnego wyśrodkowania w Boxie każdy z nich "siadał" na innej wysokości mimo
-            // identycznego Modifier.size(40.dp) na samym Tekście.
-            Box(Modifier.size(buttonSize).clickable(enabled = track != null) { scope.launch { container.audioPlayer.previous() } }, contentAlignment = Alignment.Center) {
-                Text("⏮", color = if (track != null) Color.White else palette.onMuted, fontWeight = FontWeight.Bold, fontSize = 30.sp)
+    val anyActive = lyricsVisible || similar.active || timer != SleepTimerState.Off
+    Box {
+        OverflowMenu(stringResource(Res.string.more_actions), if (anyActive) MaterialTheme.colors.primary else Color.White) { close ->
+            if (track != null) {
+                VersionMenuItem(track, close)
+                DropdownMenuItem(onClick = { close(); onLyricsVisibleChange(!lyricsVisible) }) {
+                    Text(stringResource(if (lyricsVisible) Res.string.lyrics_hide else Res.string.lyrics_show))
+                }
+                DropdownMenuItem(onClick = { close(); openMusicVideo(track) }) { Text(stringResource(Res.string.music_video)) }
+                DropdownMenuItem(onClick = {
+                    close()
+                    onSimilarModeChange(!similar.active)
+                    if (!similar.active) onOpenQueue()
+                }) { Text(stringResource(if (similar.active) Res.string.similar_mode_off else Res.string.similar_mode_on)) }
             }
-            Box(Modifier.size(buttonSize).clickable(enabled = track != null) { scope.launch { container.audioPlayer.seekTo((state.positionMs - 10_000).coerceAtLeast(0)) } }, contentAlignment = Alignment.Center) {
-                Text("⏪︎", color = if (track != null) Color.White else palette.onMuted, fontSize = 28.sp)
-            }
-            Box(Modifier.size(buttonSize), contentAlignment = Alignment.Center) {
-                if (state.status == PlayerStatus.LOADING) {
-                    Text("⏳︎", color = MaterialTheme.colors.primary, fontSize = 30.sp)
-                } else {
-                    Box(Modifier.fillMaxSize().clickable(enabled = track != null) { scope.launch { if (state.status == PlayerStatus.PLAYING) container.audioPlayer.pause() else container.audioPlayer.play() } }, contentAlignment = Alignment.Center) {
-                        Text(if (state.status == PlayerStatus.PLAYING) "⏸" else "▶", color = MaterialTheme.colors.primary, fontSize = 30.sp)
-                    }
+            if (state.queue.size > 1) {
+                DropdownMenuItem(onClick = { close(); scope.launch { container.audioPlayer.shuffleUpcoming(); onOpenQueue() } }) {
+                    Text(stringResource(Res.string.shuffle_queue))
                 }
             }
-            Box(Modifier.size(buttonSize).clickable(enabled = track != null) {
-                scope.launch {
-                    val target = state.positionMs + 10_000
-                    container.audioPlayer.seekTo(if (state.durationMs > 0) target.coerceAtMost(state.durationMs) else target)
-                }
-            }, contentAlignment = Alignment.Center) {
-                Text("⏩︎", color = if (track != null) Color.White else palette.onMuted, fontSize = 28.sp)
-            }
-            Box(Modifier.size(buttonSize).clickable(enabled = track != null) { scope.launch { container.audioPlayer.next() } }, contentAlignment = Alignment.Center) {
-                Text("⏭", color = if (track != null) Color.White else palette.onMuted, fontWeight = FontWeight.Bold, fontSize = 30.sp)
-            }
-            Box(Modifier.size(buttonSize).clickable(enabled = track != null && !favoriteLoading) { onToggleLiked() }, contentAlignment = Alignment.Center) {
-                Text(
-                    if (favoriteLoading) "…" else if (isLiked) "♥" else "♡",
-                    color = if (isLiked) Color(0xFFFF4D67) else if (track != null) Color.White else palette.onMuted,
-                    fontSize = 32.sp,
-                )
-            }
-            Box(
-                Modifier.size(buttonSize)
-                    .background(if (state.shuffleEnabled) palette.primaryVariant else Color.Transparent, RoundedCornerShape(6.dp))
-                    .clickable(enabled = state.queue.size > 1) { scope.launch { container.audioPlayer.shuffleUpcoming(); onOpenQueue() } },
-                contentAlignment = Alignment.Center,
-            ) {
-                Text(
-                    "⇄",
-                    color = when { state.shuffleEnabled -> Color.White; state.queue.size > 1 -> MaterialTheme.colors.primary; else -> palette.onMuted },
-                    fontSize = 28.sp,
-                    fontWeight = FontWeight.Bold,
-                )
-            }
-            if (showSimilarButton) {
-                Box(
-                    Modifier.size(buttonSize)
-                        .background(if (similar.active) palette.primaryVariant else Color.Transparent, RoundedCornerShape(6.dp))
-                        .clickable(enabled = track != null) {
-                            onSimilarModeChange(!similar.active)
-                            if (!similar.active) onOpenQueue()
-                        },
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Text(
-                        if (similar.loading) "…" else "♬+",
-                        color = if (similar.active) Color.White else if (track != null) MaterialTheme.colors.primary else palette.onMuted,
-                        fontSize = 18.sp,
-                        fontWeight = FontWeight.Bold,
-                    )
-                }
-            }
+            DropdownMenuItem(onClick = { close(); timerOpen = true }) { Text(stringResource(Res.string.sleep_timer)) }
         }
-        similar.error?.let {
-            Text("${stringResource(Res.string.radio_failed_prefix)} $it", color = palette.danger, fontSize = 10.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-        }
-        }
+        SleepTimerMenu(container, timerOpen) { timerOpen = false }
     }
 }
 
@@ -259,83 +244,54 @@ internal fun CompactPlayerBar(
                     fontSize = 11.sp,
                 )
             }
-            Box(Modifier.size(36.dp), contentAlignment = Alignment.Center) {
-                if (state.status == PlayerStatus.LOADING) {
-                    Text("⏳︎", color = MaterialTheme.colors.primary, fontSize = 20.sp)
-                } else {
-                    Box(
-                        Modifier.fillMaxSize().clickable(enabled = track != null) {
-                            scope.launch {
-                                if (state.status == PlayerStatus.PLAYING) container.audioPlayer.pause()
-                                else container.audioPlayer.play()
-                            }
-                        },
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Text(
-                            if (state.status == PlayerStatus.PLAYING) "⏸" else "▶",
-                            color = MaterialTheme.colors.primary,
-                            fontSize = 20.sp,
-                        )
-                    }
-                }
-            }
-            Box(
-                Modifier.size(36.dp).clickable(enabled = track != null) {
-                    scope.launch { container.audioPlayer.next() }
-                },
-                contentAlignment = Alignment.Center,
-            ) {
-                Text(
-                    "⏭",
-                    color = if (track != null) Color.White else palette.onMuted,
-                    fontWeight = FontWeight.Bold,
-                    fontSize = 18.sp,
-                )
+            CompactPlayButton(state, container, prominent = false)
+            GlyphButton("⏭", stringResource(Res.string.player_next), if (track != null) Color.White else palette.onMuted, 20.sp, enabled = track != null) {
+                scope.launch { container.audioPlayer.next() }
             }
         }
         return@Column
     }
     Column(Modifier.padding(horizontal = 10.dp, vertical = 5.dp)) {
     // Uchwyt tylko w trybie rozwiniętym — w mini i tak widać, że da się przeciągnąć.
+    val collapseLabel = stringResource(Res.string.player_collapse)
     Box(
-        Modifier.fillMaxWidth().height(14.dp).clickable { onCollapsedChange(true) },
+        Modifier.fillMaxWidth().height(20.dp).clickable { onCollapsedChange(true) }.semantics { contentDescription = collapseLabel },
         contentAlignment = Alignment.Center,
     ) {
-        Box(Modifier.width(36.dp).height(4.dp).background(palette.divider, RoundedCornerShape(2.dp)))
+        Box(Modifier.width(48.dp).height(5.dp).background(Color.White.copy(alpha = 0.6f), RoundedCornerShape(3.dp)))
     }
-    Row(
-        Modifier.fillMaxWidth(),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
         val openVersions = LocalVersionPicker.current
         Column(Modifier.weight(1f).combinedClickable(
             onLongClick = if (track != null && openVersions != null) ({ openVersions(track) }) else null,
             onClick = { onOpenQueue() },
         )) {
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                Text(track?.title ?: stringResource(Res.string.nothing_playing), maxLines = 2, overflow = TextOverflow.Clip, softWrap = true, fontWeight = FontWeight.Bold, fontSize = 14.sp, modifier = Modifier.weight(1f))
-                streamBitrateLabel(state)?.let {
-                    Text(it, color = palette.muted, fontSize = 10.sp, maxLines = 1, modifier = Modifier.padding(start = 4.dp))
-                }
-            }
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                Text(track?.artists?.joinToString() ?: stringResource(Res.string.choose_track), color = palette.muted, fontSize = 11.sp, maxLines = 2, overflow = TextOverflow.Clip, softWrap = true, modifier = Modifier.weight(1f))
-                streamCodecLabel(state)?.let {
-                    Text(it, color = palette.muted, fontSize = 10.sp, maxLines = 1, modifier = Modifier.padding(start = 4.dp))
-                }
-            }
-            track?.let { VersionButton(it, Modifier.padding(end = 16.dp, top = 5.dp, bottom = 5.dp)) }
+            Text(track?.title ?: stringResource(Res.string.nothing_playing), maxLines = 2, overflow = TextOverflow.Ellipsis, fontWeight = FontWeight.Bold, fontSize = 14.sp)
+            Text(track?.artists?.joinToString() ?: stringResource(Res.string.choose_track), color = palette.muted, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            val timer by container.sleepTimer.state.collectAsState()
+            // Tryby włączone w menu „⋯” muszą być widoczne bez jego otwierania.
+            val details = listOfNotNull(
+                streamDescription(state).takeIf(String::isNotBlank),
+                sleepTimerLabel(timer).takeIf { timer != SleepTimerState.Off },
+                if (similar.active) (if (similar.loading) "♬+ …" else "♬+") else null,
+            ).joinToString(" • ")
+            if (details.isNotEmpty()) Text(details, color = palette.muted, fontSize = 10.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
-        // w pionie: tytuł zostaje szeroki na długie nazwy
-        Column(horizontalAlignment = Alignment.CenterHorizontally) {
-            MusicVideoButton(track, compact = true)
-            LyricsToggleButton(lyricsVisible, onLyricsVisibleChange, compact = true)
-            SleepTimerButton(container, compact = true)
-        }
+        GlyphButton(
+            if (favoriteLoading) "…" else if (isLiked) HeartGlyph else "♡",
+            stringResource(if (isLiked) Res.string.player_unlike else Res.string.player_like),
+            if (isLiked) Color(0xFFFF4D67) else if (track != null) Color.White else palette.onMuted,
+            26.sp,
+            enabled = track != null && !favoriteLoading,
+            onClick = onToggleLiked,
+        )
+        CompactPlayerMenu(state, container, similar, onSimilarModeChange, onOpenQueue, lyricsVisible, onLyricsVisibleChange)
     }
     if (lyricsVisible) LyricsPanel(track, state.positionMs, Modifier.fillMaxWidth().height(240.dp))
-    CompactTransportRow(state, container, isLiked, favoriteLoading, onToggleLiked, onOpenQueue, similar, onSimilarModeChange)
+    similar.error?.let {
+        Text("${stringResource(Res.string.radio_failed_prefix)} $it", color = palette.danger, fontSize = 10.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+    }
+    CompactTransportRow(state, container)
     Row(Modifier.fillMaxWidth().height(38.dp), verticalAlignment = Alignment.CenterVertically) {
         Text(formatTime(state.positionMs), color = palette.muted, fontSize = 10.sp)
         PositionSlider(
@@ -403,39 +359,46 @@ private fun PositionSlider(
     )
 }
 
-/** ☾ z menu: 15/30/45/60 min, do końca utworu, wyłącz. Aktywny pokazuje pozostałe minuty. */
+private fun sleepTimerLabel(timer: SleepTimerState): String = when (timer) {
+    is SleepTimerState.Countdown -> "☾ ${(timer.remainingMs + 59_999) / 60_000}′"
+    SleepTimerState.EndOfTrack -> "☾ ⇥"
+    SleepTimerState.Off -> "☾"
+}
+
+/** ☾ z menu; aktywny pokazuje pozostałe minuty. */
 @Composable
-private fun SleepTimerButton(container: AppContainer, compact: Boolean = false) {
+private fun SleepTimerButton(container: AppContainer) {
     val timer by container.sleepTimer.state.collectAsState()
     var open by remember { mutableStateOf(false) }
-    val active = timer != SleepTimerState.Off
     Box {
         Text(
-            when (val t = timer) {
-                is SleepTimerState.Countdown -> "☾ ${(t.remainingMs + 59_999) / 60_000}′"
-                SleepTimerState.EndOfTrack -> "☾ ⇥"
-                SleepTimerState.Off -> "☾"
-            },
-            color = if (active) MaterialTheme.colors.primary else LocalNutaPalette.current.muted,
-            fontSize = if (compact) 12.sp else 16.sp,
-            lineHeight = if (compact) CompactIconLineHeight else TextUnit.Unspecified,
+            sleepTimerLabel(timer),
+            color = if (timer != SleepTimerState.Off) MaterialTheme.colors.primary else LocalNutaPalette.current.muted,
+            fontSize = 16.sp,
             maxLines = 1,
-            modifier = Modifier.clickable { open = true }.padding(iconPadding(compact)),
+            modifier = Modifier.clickable { open = true }.padding(PlayerIconPadding),
         )
-        DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
-            Text(stringResource(Res.string.sleep_timer), fontWeight = FontWeight.Bold, modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp))
-            listOf(15, 30, 45, 60).forEach { minutes ->
-                DropdownMenuItem(onClick = { container.sleepTimer.startMinutes(minutes); open = false }) {
-                    Text(stringResource(Res.string.sleep_minutes, minutes))
-                }
+        SleepTimerMenu(container, open) { open = false }
+    }
+}
+
+/** 15/30/45/60 min, do końca utworu, wyłącz. */
+@Composable
+private fun SleepTimerMenu(container: AppContainer, open: Boolean, onClose: () -> Unit) {
+    val timer by container.sleepTimer.state.collectAsState()
+    DropdownMenu(expanded = open, onDismissRequest = onClose) {
+        Text(stringResource(Res.string.sleep_timer), fontWeight = FontWeight.Bold, modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp))
+        listOf(15, 30, 45, 60).forEach { minutes ->
+            DropdownMenuItem(onClick = { container.sleepTimer.startMinutes(minutes); onClose() }) {
+                Text(stringResource(Res.string.sleep_minutes, minutes))
             }
-            DropdownMenuItem(onClick = { container.sleepTimer.startEndOfTrack(); open = false }) {
-                Text(stringResource(Res.string.sleep_end_of_track))
-            }
-            if (active) {
-                DropdownMenuItem(onClick = { container.sleepTimer.cancel(); open = false }) {
-                    Text(stringResource(Res.string.sleep_off))
-                }
+        }
+        DropdownMenuItem(onClick = { container.sleepTimer.startEndOfTrack(); onClose() }) {
+            Text(stringResource(Res.string.sleep_end_of_track))
+        }
+        if (timer != SleepTimerState.Off) {
+            DropdownMenuItem(onClick = { container.sleepTimer.cancel(); onClose() }) {
+                Text(stringResource(Res.string.sleep_off))
             }
         }
     }
@@ -448,19 +411,6 @@ private const val SeekSettleTimeoutMs = 3_000L
 private fun playerSubtitle(track: Track, state: PlayerState): String {
     val stream = streamDescription(state).takeIf(String::isNotBlank)
     return listOfNotNull(track.artists.joinToString().takeIf(String::isNotBlank), stream).joinToString(" • ")
-}
-
-private fun streamCodecLabel(state: PlayerState): String? = state.streamBitrate?.takeIf { it > 0 }?.let {
-    when {
-        state.streamCodec.orEmpty().contains("mp4a", ignoreCase = true) -> "AAC"
-        state.streamCodec.orEmpty().contains("opus", ignoreCase = true) -> "Opus"
-        state.streamCodec.isNullOrBlank() -> null
-        else -> state.streamCodec
-    }
-}
-
-private fun streamBitrateLabel(state: PlayerState): String? = state.streamBitrate?.takeIf { it > 0 }?.let { bitrate ->
-    "${(bitrate + 500) / 1_000} kb/s"
 }
 
 private fun streamDescription(state: PlayerState): String = state.streamBitrate?.takeIf { it > 0 }?.let { bitrate ->
@@ -583,7 +533,7 @@ internal fun PlayerBar(
         Text(formatTime(state.durationMs), color = palette.muted, fontSize = 11.sp)
         Spacer(Modifier.width(8.dp))
         MusicVideoButton(track)
-        track?.let { VersionButton(it, Modifier.padding(iconPadding(compact = false))) }
+        track?.let { VersionButton(it, Modifier.padding(PlayerIconPadding)) }
         LyricsToggleButton(lyricsVisible, onLyricsVisibleChange)
         SleepTimerButton(container)
         Spacer(Modifier.width(6.dp))

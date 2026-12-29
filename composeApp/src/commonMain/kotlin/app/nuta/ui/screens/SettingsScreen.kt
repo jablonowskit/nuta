@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -394,18 +395,27 @@ private fun SettingsGroup(title: String, description: String, content: @Composab
 @Composable
 private fun <T> SettingOptions(options: List<Pair<T, String>>, selected: T, onSelect: (T) -> Unit) {
     val palette = LocalNutaPalette.current
-    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-        options.forEach { (value, label) ->
-            val active = value == selected
-            OutlinedButton(
-                onClick = { onSelect(value) },
-                modifier = Modifier.weight(1f),
-                colors = ButtonDefaults.outlinedButtonColors(
-                    backgroundColor = if (active) palette.primaryVariant else Color.Transparent,
-                    contentColor = if (active) Color.White else palette.onBackground,
-                ),
-                contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 4.dp, vertical = 8.dp),
-            ) { Text(label, fontSize = 11.sp, maxLines = 1) }
+    BoxWithConstraints(Modifier.fillMaxWidth()) {
+        // Cztery etykiety w jednym rzędzie na telefonie były ucinane („Oszczędn”, „Najwyższ”).
+        val perRow = if (maxWidth < 420.dp && options.size > 3) 2 else options.size
+        Column {
+            options.chunked(perRow.coerceAtLeast(1)).forEach { row ->
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    row.forEach { (value, label) ->
+                        val active = value == selected
+                        OutlinedButton(
+                            onClick = { onSelect(value) },
+                            modifier = Modifier.weight(1f),
+                            colors = ButtonDefaults.outlinedButtonColors(
+                                backgroundColor = if (active) palette.primaryVariant else Color.Transparent,
+                                contentColor = if (active) Color.White else palette.onBackground,
+                            ),
+                            contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 4.dp, vertical = 8.dp),
+                        ) { Text(label, fontSize = 11.sp, maxLines = 1) }
+                    }
+                    repeat(perRow - row.size) { Spacer(Modifier.weight(1f)) }
+                }
+            }
         }
     }
 }

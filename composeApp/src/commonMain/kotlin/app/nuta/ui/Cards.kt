@@ -30,21 +30,9 @@ import org.jetbrains.compose.resources.pluralStringResource
 
 /**
  * Karty używane przez więcej niż jeden ekran: [PlaylistCard] przez Start, Bibliotekę i Szukaj,
- * [ArtistSearchCard] przez Szukaj, [StatCard] przez Start. Trzymane wspólnie, żeby żaden ekran
+ * [ArtistSearchCard] przez Szukaj. Trzymane wspólnie, żeby żaden ekran
  * nie musiał importować wnętrza innego.
  */
-@Composable
-internal fun StatCard(label: String, value: String, modifier: Modifier, compact: Boolean = false) {
-    val palette = LocalNutaPalette.current
-    Card(modifier, backgroundColor = MaterialTheme.colors.surface, shape = RoundedCornerShape(12.dp)) {
-        Column(Modifier.padding(if (compact) 12.dp else 20.dp)) {
-            Text(label, color = palette.muted, fontSize = 13.sp)
-            Spacer(Modifier.height(8.dp))
-            Text(value, fontSize = if (compact) 20.sp else 25.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-        }
-    }
-}
-
 @Composable
 internal fun PlaylistCard(playlist: Playlist, onClick: () -> Unit) {
     val palette = LocalNutaPalette.current

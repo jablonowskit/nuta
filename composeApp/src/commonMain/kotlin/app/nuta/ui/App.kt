@@ -644,7 +644,6 @@ private fun NutaAppContent(container: AppContainer) {
                             else -> screenStates.SaveableStateProvider(destination.name) { when (destination) {
                                 Destination.HOME -> HomeScreen(
                                     playlists = playlists,
-                                    playerState = playerState,
                                     onSelectPlaylist = ::selectPlaylist,
                                     onOpenStats = { destination = Destination.STATS },
                                     onOpenHistory = { destination = Destination.HISTORY },

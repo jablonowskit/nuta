@@ -19,7 +19,9 @@ import androidx.compose.material.DropdownMenuItem
 import androidx.compose.material.MaterialTheme
 import androidx.compose.material.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -103,15 +105,16 @@ internal fun TrackRow(
             Text(track.title, fontWeight = if (active) FontWeight.Bold else FontWeight.Normal, maxLines = 1, overflow = TextOverflow.Ellipsis, softWrap = false)
             Row(verticalAlignment = Alignment.CenterVertically) {
                 OfflineBadge(track.id)
-                Text(track.artists.joinToString(), modifier = Modifier.weight(1f), color = palette.muted, fontSize = 12.sp)
+                Text(track.artists.joinToString(), modifier = Modifier.weight(1f), color = palette.muted, fontSize = 12.sp, maxLines = if (compact) 1 else Int.MAX_VALUE, overflow = TextOverflow.Ellipsis)
                 Text(formatTime(track.durationMs), color = palette.muted, fontSize = 12.sp, modifier = Modifier.padding(end = 8.dp))
             }
         }
         if (!compact) Text(track.album, color = palette.muted, fontSize = 12.sp, modifier = Modifier.width(170.dp), maxLines = 1, overflow = TextOverflow.Ellipsis)
         if (titleAction != null || subtitleAction != null) {
             Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                titleAction?.invoke()
-                subtitleAction?.invoke()
+                // Na telefonie jedno duże pole zamiast dwóch małych: „▶” powtarza stuknięcie w wiersz.
+                if (!compact || subtitleAction == null) titleAction?.invoke()
+                CompositionLocalProvider(LocalTrackActionSize provides if (compact) TouchTarget else 24.dp) { subtitleAction?.invoke() }
             }
         }
     }
@@ -139,6 +142,8 @@ internal fun TrackRow(
     }
 }
 
+private val LocalTrackActionSize = compositionLocalOf { 24.dp }
+
 /**
  * Ikonka akcji przy utworze z wyraźnym potwierdzeniem kliknięcia: sam ripple na przycisku 24dp jest
  * ledwo widoczny, a efekt akcji (start odtwarzania, dopisanie do kolejki) bywa opóźniony o sieć,
@@ -152,14 +157,14 @@ private fun TrackActionButton(label: String, confirmLabel: String, fontSize: Tex
         if (confirming) { delay(700); confirming = false }
     }
     Box(
-        Modifier.size(24.dp)
+        Modifier.size(LocalTrackActionSize.current)
             .background(if (confirming) MaterialTheme.colors.primary else Color.Transparent, RoundedCornerShape(6.dp))
             .clickable { confirming = true; onClick() },
         contentAlignment = Alignment.Center,
     ) {
         Text(
             if (confirming) confirmLabel else label,
-            fontSize = fontSize,
+            fontSize = if (LocalTrackActionSize.current == TouchTarget) 22.sp else fontSize,
             color = if (confirming) palette.onPrimary else MaterialTheme.colors.primary,
             fontWeight = FontWeight.Bold,
         )
@@ -196,22 +201,17 @@ internal fun openMusicVideo(track: Track) = openUrlInBrowser(musicVideoUrl(track
 
 /** „YT” w rozwiniętym playerze — teledysk bieżącego utworu (patrz [musicVideoUrl]). */
 @Composable
-internal fun MusicVideoButton(track: Track?, compact: Boolean = false) {
+internal fun MusicVideoButton(track: Track?) {
     Text(
         "YT",
         color = if (track != null) MaterialTheme.colors.primary else LocalNutaPalette.current.muted,
-        fontSize = if (compact) 10.sp else 13.sp,
-        lineHeight = if (compact) CompactIconLineHeight else TextUnit.Unspecified,
+        fontSize = 13.sp,
         fontWeight = FontWeight.Bold,
-        modifier = Modifier.clickable(enabled = track != null) { track?.let(::openMusicVideo) }.padding(iconPadding(compact)),
+        modifier = Modifier.clickable(enabled = track != null) { track?.let(::openMusicVideo) }.padding(PlayerIconPadding),
     )
 }
 
-/** Ikony w pionie obok tytułu (telefon) muszą zmieścić się we wysokości dwóch linii tekstu. */
-internal val CompactIconLineHeight = 14.sp
-
-internal fun iconPadding(compact: Boolean): PaddingValues =
-    if (compact) PaddingValues(horizontal = 10.dp, vertical = 1.dp) else PaddingValues(horizontal = 8.dp, vertical = 6.dp)
+internal val PlayerIconPadding = PaddingValues(horizontal = 8.dp, vertical = 6.dp)
 
 /** Udostępnia [track] systemowo (desktop: schowek). Źródło danych czytane w chwili kliknięcia. */
 internal fun shareTrack(container: AppContainer, track: Track) =

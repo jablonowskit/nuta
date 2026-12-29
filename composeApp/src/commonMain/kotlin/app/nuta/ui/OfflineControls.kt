@@ -55,22 +55,32 @@ internal fun OfflineBadge(trackId: String) {
 
 @Composable
 internal fun DownloadAllButton(tracks: List<Track>) {
+    DownloadAll(tracks) { label, enabled, download ->
+        OutlinedButton(enabled = enabled, onClick = download) { Text(label, maxLines = 1, softWrap = false) }
+    }
+}
+
+/** To samo co [DownloadAllButton], w menu „⋯” na telefonie. */
+@Composable
+internal fun DownloadAllMenuItem(tracks: List<Track>, onDone: () -> Unit) {
+    DownloadAll(tracks) { label, enabled, download ->
+        DropdownMenuItem(enabled = enabled, onClick = { onDone(); download() }) { Text(label) }
+    }
+}
+
+@Composable
+private fun DownloadAll(tracks: List<Track>, content: @Composable (label: String, enabled: Boolean, download: () -> Unit) -> Unit) {
     val library = LocalOfflineLibrary.current ?: return
     val state by library.state.collectAsState()
     val stored = tracks.count { it.id in state.savedIds }
     val pending = tracks.count { it.id in state.pendingIds }
     val missing = tracks.size - stored - pending
-    OutlinedButton(enabled = missing > 0, onClick = { library.download(tracks) }) {
-        Text(
-            when {
-                missing > 0 || tracks.isEmpty() -> stringResource(Res.string.offline_download_all)
-                pending > 0 -> stringResource(Res.string.offline_downloading, stored, tracks.size)
-                else -> stringResource(Res.string.offline_all_saved)
-            },
-            maxLines = 1,
-            softWrap = false,
-        )
+    val label = when {
+        missing > 0 || tracks.isEmpty() -> stringResource(Res.string.offline_download_all)
+        pending > 0 -> stringResource(Res.string.offline_downloading, stored, tracks.size)
+        else -> stringResource(Res.string.offline_all_saved)
     }
+    content(label, missing > 0) { library.download(tracks) }
 }
 
 /** Wejście do listy pobranych; nic nie rysuje, dopóki nie ma czego pokazać. */

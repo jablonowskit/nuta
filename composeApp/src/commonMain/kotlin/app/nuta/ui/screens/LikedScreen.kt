@@ -23,6 +23,11 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.material.DropdownMenuItem
+import androidx.compose.material.MaterialTheme
+import app.nuta.ui.DownloadAllMenuItem
+import app.nuta.ui.OverflowMenu
 import app.nuta.AppContainer
 import app.nuta.core.models.PlayerState
 import app.nuta.core.models.PlayerStatus
@@ -98,31 +103,41 @@ internal fun LikedScreen(
                 }
             }
             else -> {
-                Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                val sortLabel = stringResource(
+                    when (sort) {
+                        LikedSort.RECENT -> Res.string.sort_recent
+                        LikedSort.TITLE -> Res.string.sort_title
+                        LikedSort.ARTIST -> Res.string.sort_artist
+                    },
+                )
+                val nextSort = { sort = LikedSort.entries[(sort.ordinal + 1) % LikedSort.entries.size] }
+                BoxWithConstraints(Modifier.fillMaxWidth()) {
+                val compact = maxWidth < 520.dp
+                Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                     Button(enabled = shown.isNotEmpty(), onClick = {
                         scope.launch {
                             container.audioPlayer.setQueue(shown)
                             container.audioPlayer.play()
                         }
                     }) { Text(stringResource(Res.string.liked_play_all, shown.size), maxLines = 1, softWrap = false) }
+                    if (compact) {
+                        OverflowMenu(stringResource(Res.string.more_actions), MaterialTheme.colors.primary) { close ->
+                            DropdownMenuItem(enabled = shown.isNotEmpty(), onClick = { close(); scope.launch { container.audioPlayer.appendToQueue(shown) } }) { Text(stringResource(Res.string.add_all_to_queue)) }
+                            DownloadAllMenuItem(shown, close)
+                            if (sync != null) DropdownMenuItem(onClick = { close(); syncOpen = true }) { Text(stringResource(Res.string.likes_sync)) }
+                            // bez zamykania: kolejne stuknięcia przełączają sortowanie po kolei
+                            DropdownMenuItem(onClick = nextSort) { Text(sortLabel) }
+                            if (error != null) DropdownMenuItem(onClick = { close(); onRetry() }) { Text(stringResource(Res.string.retry)) }
+                        }
+                        return@Row
+                    }
                     OutlinedButton(enabled = shown.isNotEmpty(), onClick = { scope.launch { container.audioPlayer.appendToQueue(shown) } }) { Text(stringResource(Res.string.add_all_to_queue), maxLines = 1, softWrap = false) }
                     DownloadAllButton(shown)
                     if (sync != null) OutlinedButton(onClick = { syncOpen = true }) { Text(stringResource(Res.string.likes_sync), maxLines = 1, softWrap = false) }
                     if (error != null) OutlinedButton(onClick = onRetry) { Text(stringResource(Res.string.retry), maxLines = 1, softWrap = false) }
-                    // jeden przycisk przełączający po kolei zamiast trzeciego rzędu — na telefonie brakuje miejsca
-                    OutlinedButton(onClick = { sort = LikedSort.entries[(sort.ordinal + 1) % LikedSort.entries.size] }) {
-                        Text(
-                            stringResource(
-                                when (sort) {
-                                    LikedSort.RECENT -> Res.string.sort_recent
-                                    LikedSort.TITLE -> Res.string.sort_title
-                                    LikedSort.ARTIST -> Res.string.sort_artist
-                                },
-                            ),
-                            maxLines = 1,
-                            softWrap = false,
-                        )
-                    }
+                    // jeden przycisk przełączający po kolei zamiast trzeciego rzędu
+                    OutlinedButton(onClick = nextSort) { Text(sortLabel, maxLines = 1, softWrap = false) }
+                }
                 }
                 Spacer(Modifier.height(8.dp))
                 OutlinedTextField(
