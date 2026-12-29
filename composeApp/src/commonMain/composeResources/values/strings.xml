@@ -163,6 +163,7 @@
     <string name="shuffle_queue">Shuffle queue</string>
     <string name="remove_from_list">Remove from list</string>
     <string name="clear_queue_confirm">Clear the whole queue?</string>
+    <string name="show_all">Show all (%1$d)</string>
     <string name="retry">Retry</string>
     <string name="listenbrainz_token_invalid">ListenBrainz token is invalid — enter it again in Settings</string>
     <string name="listenbrainz_token_unreadable">Could not read the saved token — enter it again</string>

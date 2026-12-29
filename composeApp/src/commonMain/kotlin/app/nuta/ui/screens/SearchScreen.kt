@@ -16,6 +16,7 @@ import androidx.compose.material.Checkbox
 import androidx.compose.material.CircularProgressIndicator
 import androidx.compose.material.OutlinedTextField
 import androidx.compose.material.Text
+import androidx.compose.material.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -60,7 +61,10 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.text.input.ImeAction
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -278,17 +282,22 @@ internal fun SearchScreen(
             // mylące — wtedy schodzimy niżej i pokazujemy sekcję z informacją o niedostępności.
             EmptyState(stringResource(Res.string.search_no_results, state.query))
         } else {
+            // Utwory są na końcu, więc długie sekcje nad nimi pokazujemy najpierw w skrócie.
+            var allArtists by rememberSaveable(state.query) { mutableStateOf(false) }
+            var allPlaylists by rememberSaveable(state.query) { mutableStateOf(false) }
             ScrollableLazyColumn(Modifier.fillMaxSize()) {
                 if (visibleArtists.isNotEmpty()) {
                     item { SectionLabel(stringResource(Res.string.section_artists)) }
-                    items(visibleArtists, key = { "a-${it.id}" }) { artist ->
+                    items(if (allArtists) visibleArtists else visibleArtists.take(SectionPreview), key = { "a-${it.id}" }) { artist ->
                         ArtistSearchCard(artist) { onArtist(artist) }
                     }
+                    if (!allArtists && visibleArtists.size > SectionPreview) item { ShowAllButton(visibleArtists.size) { allArtists = true } }
                     item { Spacer(Modifier.height(18.dp)) }
                 }
                 if (visiblePlaylists.isNotEmpty()) {
                     item { SectionLabel(stringResource(Res.string.section_playlists)) }
-                    items(visiblePlaylists, key = { "p-${it.id}" }) { PlaylistCard(it) { onPlaylist(it) } }
+                    items(if (allPlaylists) visiblePlaylists else visiblePlaylists.take(SectionPreview), key = { "p-${it.id}" }) { PlaylistCard(it) { onPlaylist(it) } }
+                    if (!allPlaylists && visiblePlaylists.size > SectionPreview) item { ShowAllButton(visiblePlaylists.size) { allPlaylists = true } }
                     item { Spacer(Modifier.height(18.dp)) }
                 } else if (state.searchPlaylists && state.result.playlistsLoading) {
                     item { SectionLabel(stringResource(Res.string.section_playlists)) }
@@ -332,6 +341,13 @@ internal fun SearchScreen(
             }
         }
     }
+}
+
+private const val SectionPreview = 3
+
+@Composable
+private fun ShowAllButton(count: Int, onClick: () -> Unit) {
+    TextButton(onClick = onClick) { Text(stringResource(Res.string.show_all, count)) }
 }
 
 @Composable

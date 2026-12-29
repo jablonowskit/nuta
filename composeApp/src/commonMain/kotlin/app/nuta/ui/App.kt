@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
@@ -686,9 +687,11 @@ private fun NutaAppContent(container: AppContainer) {
                     container.playbackSettings.update { current -> current.copy(playerCollapsed = it) }
                 }
                 if (compact) {
+                    // Przy otwartej klawiaturze rozwinięty player zasłaniał całe miejsce na wyniki wyszukiwania.
+                    val keyboardOpen = WindowInsets.ime.getBottom(LocalDensity.current) > 0
                     if (showPlayerBar) {
                         Divider(color = LocalNutaPalette.current.divider)
-                        CompactPlayerBar(playerState, container, similar, container.queueContinuation::setSimilarMode, openQueue, displayedTrackLiked, favoriteLoading, toggleCurrentTrackLiked, playbackSettings.playerCollapsed, setCollapsed, lyricsVisible, { lyricsVisible = it })
+                        CompactPlayerBar(playerState, container, similar, container.queueContinuation::setSimilarMode, openQueue, displayedTrackLiked, favoriteLoading, toggleCurrentTrackLiked, playbackSettings.playerCollapsed || keyboardOpen, setCollapsed, lyricsVisible, { lyricsVisible = it })
                     }
                     BottomNavigation(destination) { navigate(it) }
                 } else if (showPlayerBar) {

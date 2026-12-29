@@ -165,6 +165,7 @@
     <string name="shuffle_queue">Wymieszaj kolejkę</string>
     <string name="remove_from_list">Usuń z listy</string>
     <string name="clear_queue_confirm">Wyczyścić całą kolejkę?</string>
+    <string name="show_all">Pokaż wszystkie (%1$d)</string>
     <string name="retry">Ponów</string>
     <string name="listenbrainz_token_invalid">Token ListenBrainz jest nieprawidłowy — wpisz go ponownie w Ustawieniach</string>
     <string name="listenbrainz_token_unreadable">Nie udało się odczytać zapisanego tokenu — wpisz go ponownie</string>
