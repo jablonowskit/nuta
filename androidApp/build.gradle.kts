@@ -16,6 +16,7 @@ android {
         targetSdk = libs.versions.androidTargetSdk.get().toInt()
         versionCode = 1
         versionName = "0.1.0"
+        manifestPlaceholders["appLabel"] = "Nuta"
     }
 
     signingConfigs {
@@ -28,6 +29,11 @@ android {
     }
 
     buildTypes {
+        // „Nuta test”: osobna aplikacja obok właściwej, budowana lokalnie (scripts/check-wsl.sh apk).
+        getByName("debug") {
+            applicationIdSuffix = ".test"
+            manifestPlaceholders["appLabel"] = "Nuta test"
+        }
         getByName("release") {
             signingConfig = signingConfigs.getByName("release")
             isMinifyEnabled = true

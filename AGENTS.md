@@ -11,7 +11,9 @@
   `:androidApp` (brak lokalnego SDK) i nie zastępuje Dockera ani CI — jest wyłącznie
   szybkim filtrem przed pushem. Wymaga JDK 25+ (desktop celuje w `JVM_25`).
 - Szybkie sprawdzenie przed pushem w Dockerze (WSL2): `scripts/check-wsl.sh` — przyrostowa kompilacja
-  i testy w ok. 20 s; `scripts/check-wsl.sh android` kompiluje `:androidApp`. APK na telefon buduje CI.
+  i testy w ok. 20 s; `scripts/check-wsl.sh android` kompiluje `:androidApp`.
+  `scripts/check-wsl.sh apk` buduje „Nuta test” (`app.nuta.test`) — osobną aplikację do prób na telefonie.
+  APK właściwej Nuty buduje CI, bo tylko ono ma klucz podpisu.
 - Aplikację Linux w Dockerze uruchamiaj za pomocą `scripts/run.ps1`.
 - Lokalne okno Windows (ustawienia zostają w `%USERPROFILE%\.local\share\nuta`,
   przebudowanie ich nie kasuje): `scripts/run-windows.ps1`.
