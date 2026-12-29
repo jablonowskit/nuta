@@ -25,6 +25,8 @@ data class AppContainer(
     val networkResumed: Flow<Unit> = emptyFlow(),
     /** Wywołane gdy Spotify zwróci 401 — Android czyści token. */
     val onSpotifySessionInvalid: () -> Unit = {},
+    /** Otwiera logowanie do Spotify; ustawione tylko, gdy nie ma sesji — ekrany pokazują wtedy zaproszenie do logowania. */
+    val onSpotifyLogin: (() -> Unit)? = null,
     /**
      * Keystore nie odszyfrował tokenu LB. Getter (nie stała bool), żeby Compose czytał
      * świeżą wartość przy każdym sprawdzeniu — inaczej `remember` zamrażał stan ze startu.

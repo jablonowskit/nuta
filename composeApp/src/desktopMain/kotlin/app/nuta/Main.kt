@@ -6,8 +6,8 @@ import androidx.compose.ui.window.application
 import androidx.compose.ui.window.rememberWindowState
 import app.nuta.core.logging.LogLevel
 import app.nuta.core.logging.MemoryLogger
-import app.nuta.data.fake.FakeSpotifyRepository
 import app.nuta.domain.DataSourceSelectingRepository
+import app.nuta.domain.SignedOutSpotifyRepository
 import app.nuta.domain.SpotifyRepository
 import app.nuta.data.FileLikedTracksCache
 import app.nuta.data.TextFileStore
@@ -107,7 +107,7 @@ fun main() {
     val container = AppContainer(
         spotifyRepository = DataSourceSelectingRepository(
             playbackSettings,
-            currentSpotify ?: FakeSpotifyRepository(logger),
+            currentSpotify ?: SignedOutSpotifyRepository(),
             listenBrainzRepository,
         ),
         audioPlayer = audioPlayer,
@@ -147,7 +147,10 @@ fun main() {
             }
             // Przy starcie próbujemy odtworzyć sesję utrwaloną w profilu WebView.
             var showSpotifyLogin by remember { mutableStateOf(restoredToken == null) }
-            var activeContainer by remember { mutableStateOf(container) }
+            var activeContainer by remember { mutableStateOf(
+                // Po zamknięciu okna logowania bez zalogowania można je otworzyć ponownie z ekranu Start.
+                if (restoredToken == null) container.copy(onSpotifyLogin = { showSpotifyLogin = true }) else container,
+            ) }
             var tokenExpiresAtMs by remember { mutableStateOf(restoredToken?.expiresAtMs) }
             var refreshingSession by remember { mutableStateOf(false) }
             // Jak na Androidzie: logowanie i odświeżanie tokenu tylko w trybie Spotify — w trybie

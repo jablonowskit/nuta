@@ -314,6 +314,9 @@ private fun NutaAppContent(container: AppContainer) {
         val listenBrainzTokenUnreadableLabel = stringResource(Res.string.listenbrainz_token_unreadable)
         val listenBrainzTokenConfigureLabel = stringResource(Res.string.listenbrainz_token_configure)
 
+        // Bez sesji Spotify nie ma czego pobierać; po zalogowaniu zmienia się repozytorium i efekty ruszają same.
+        val spotifyLogin = container.onSpotifyLogin?.takeIf { playbackSettings.dataSource == DataSource.SPOTIFY }
+
         LaunchedEffect(container.networkResumed) {
             container.networkResumed.collect {
                 loadRetryGeneration++
@@ -453,6 +456,7 @@ private fun NutaAppContent(container: AppContainer) {
         }
 
         LaunchedEffect(container.spotifyRepository, playbackSettings.dataSource, loadRetryGeneration) {
+            if (spotifyLogin != null) return@LaunchedEffect
             // Odświeżenie (powrót sieci) przy już pokazanej liście idzie po cichu, bez spinnera i błędu.
             val refreshing = playlists.isNotEmpty()
             homeError = null
@@ -481,6 +485,7 @@ private fun NutaAppContent(container: AppContainer) {
         }
 
         LaunchedEffect(destination, container.spotifyRepository, playbackSettings.dataSource, loadRetryGeneration) {
+            if (spotifyLogin != null) return@LaunchedEffect
             if (destination != Destination.PLAYLISTS || savedPlaylistsLoaded) return@LaunchedEffect
             if (retryOpen == null) loadError = null
             runCatching { container.spotifyRepository.getSavedPlaylists() }
@@ -507,6 +512,7 @@ private fun NutaAppContent(container: AppContainer) {
             // Bez `|| likedLoading` w warunku: anulowany przebieg (szybkie Biblioteka → Lubię) zostawiał
             // flagę na true, nowy wychodził od razu i zostawał wieczny spinner albo pusta lista.
             // Każdy przebieg sam ustawia flagę, a anulowany nie zeruje jej za plecami następnego.
+            if (spotifyLogin != null) return@LaunchedEffect
             if (destination != Destination.PLAYLISTS && destination != Destination.LIKED || likedLoaded) return@LaunchedEffect
             likedLoading = true
             likedError = null
@@ -603,6 +609,11 @@ private fun NutaAppContent(container: AppContainer) {
                         val offlineOpen = selectedPlaylist?.id == OfflinePlaylistId
                         val visibleError = (loadError ?: homeError.takeIf { onHome }).takeIf { !offlineOpen }
                         when {
+                            spotifyLogin != null && selectedPlaylist == null && destination in SpotifyDestinations -> SpotifyLoginPrompt(
+                                onLogin = spotifyLogin,
+                                onOpenStats = { destination = Destination.STATS },
+                                onOpenHistory = { destination = Destination.HISTORY },
+                            )
                             loading || (onHome && homeLoading) -> CircularProgressIndicator(Modifier.align(Alignment.Center))
                             visibleError != null -> Column(horizontalAlignment = Alignment.CenterHorizontally) {
                                 ErrorState(visibleError)
@@ -747,6 +758,24 @@ private fun NutaAppContent(container: AppContainer) {
             }
         }
     }
+
+/** Zakładki, które bez sesji Spotify nie mają czego pokazać. */
+private val SpotifyDestinations = setOf(Destination.HOME, Destination.PLAYLISTS, Destination.LIKED, Destination.SEARCH)
+
+@Composable
+private fun SpotifyLoginPrompt(onLogin: () -> Unit, onOpenStats: () -> Unit, onOpenHistory: () -> Unit) {
+    Column(Modifier.fillMaxSize(), Arrangement.Center, Alignment.CenterHorizontally) {
+        Text(stringResource(Res.string.spotify_login_needed), color = LocalNutaPalette.current.muted)
+        Spacer(Modifier.height(16.dp))
+        Button(onClick = onLogin) { Text(stringResource(Res.string.spotify_login)) }
+        Spacer(Modifier.height(16.dp))
+        // Statystyki i historia są z ListenBrainz, a wchodzi się do nich tylko ze Startu.
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            OutlinedButton(onClick = onOpenStats) { Text(stringResource(Res.string.home_open_stats)) }
+            OutlinedButton(onClick = onOpenHistory) { Text(stringResource(Res.string.home_open_history)) }
+        }
+    }
+}
 
 /** Lista na żywo: utwór usunięty z pobranych znika, a świeżo pobrany się pojawia. */
 @Composable
