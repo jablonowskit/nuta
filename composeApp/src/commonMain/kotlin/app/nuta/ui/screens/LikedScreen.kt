@@ -37,6 +37,7 @@ import app.nuta.ui.trackTextInputFocus
 import app.nuta.ui.DownloadAllButton
 import app.nuta.ui.LikedSyncDialog
 import app.nuta.ui.EmptyState
+import app.nuta.ui.LocalLandscapePhone
 import app.nuta.ui.ErrorState
 import app.nuta.ui.Heading
 import app.nuta.ui.ScrollableLazyColumn
@@ -111,43 +112,54 @@ internal fun LikedScreen(
                     },
                 )
                 val nextSort = { sort = LikedSort.entries[(sort.ordinal + 1) % LikedSort.entries.size] }
-                BoxWithConstraints(Modifier.fillMaxWidth()) {
-                val compact = maxWidth < 520.dp
-                Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Button(enabled = shown.isNotEmpty(), onClick = {
-                        scope.launch {
-                            container.audioPlayer.setQueue(shown)
-                            container.audioPlayer.play()
+                val actions: @Composable (Boolean, Modifier) -> Unit = { compact, modifier ->
+                    Row(modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Button(enabled = shown.isNotEmpty(), onClick = {
+                            scope.launch {
+                                container.audioPlayer.setQueue(shown)
+                                container.audioPlayer.play()
+                            }
+                        }) { Text(stringResource(Res.string.liked_play_all, shown.size), maxLines = 1, softWrap = false) }
+                        if (compact) {
+                            OverflowMenu(stringResource(Res.string.more_actions), MaterialTheme.colors.primary) { close ->
+                                DropdownMenuItem(enabled = shown.isNotEmpty(), onClick = { close(); scope.launch { container.audioPlayer.appendToQueue(shown) } }) { Text(stringResource(Res.string.add_all_to_queue)) }
+                                DownloadAllMenuItem(shown, close)
+                                if (sync != null) DropdownMenuItem(onClick = { close(); syncOpen = true }) { Text(stringResource(Res.string.likes_sync)) }
+                                // bez zamykania: kolejne stuknięcia przełączają sortowanie po kolei
+                                DropdownMenuItem(onClick = nextSort) { Text(sortLabel) }
+                                if (error != null) DropdownMenuItem(onClick = { close(); onRetry() }) { Text(stringResource(Res.string.retry)) }
+                            }
+                            return@Row
                         }
-                    }) { Text(stringResource(Res.string.liked_play_all, shown.size), maxLines = 1, softWrap = false) }
-                    if (compact) {
-                        OverflowMenu(stringResource(Res.string.more_actions), MaterialTheme.colors.primary) { close ->
-                            DropdownMenuItem(enabled = shown.isNotEmpty(), onClick = { close(); scope.launch { container.audioPlayer.appendToQueue(shown) } }) { Text(stringResource(Res.string.add_all_to_queue)) }
-                            DownloadAllMenuItem(shown, close)
-                            if (sync != null) DropdownMenuItem(onClick = { close(); syncOpen = true }) { Text(stringResource(Res.string.likes_sync)) }
-                            // bez zamykania: kolejne stuknięcia przełączają sortowanie po kolei
-                            DropdownMenuItem(onClick = nextSort) { Text(sortLabel) }
-                            if (error != null) DropdownMenuItem(onClick = { close(); onRetry() }) { Text(stringResource(Res.string.retry)) }
-                        }
-                        return@Row
+                        OutlinedButton(enabled = shown.isNotEmpty(), onClick = { scope.launch { container.audioPlayer.appendToQueue(shown) } }) { Text(stringResource(Res.string.add_all_to_queue), maxLines = 1, softWrap = false) }
+                        DownloadAllButton(shown)
+                        if (sync != null) OutlinedButton(onClick = { syncOpen = true }) { Text(stringResource(Res.string.likes_sync), maxLines = 1, softWrap = false) }
+                        if (error != null) OutlinedButton(onClick = onRetry) { Text(stringResource(Res.string.retry), maxLines = 1, softWrap = false) }
+                        // jeden przycisk przełączający po kolei zamiast trzeciego rzędu
+                        OutlinedButton(onClick = nextSort) { Text(sortLabel, maxLines = 1, softWrap = false) }
                     }
-                    OutlinedButton(enabled = shown.isNotEmpty(), onClick = { scope.launch { container.audioPlayer.appendToQueue(shown) } }) { Text(stringResource(Res.string.add_all_to_queue), maxLines = 1, softWrap = false) }
-                    DownloadAllButton(shown)
-                    if (sync != null) OutlinedButton(onClick = { syncOpen = true }) { Text(stringResource(Res.string.likes_sync), maxLines = 1, softWrap = false) }
-                    if (error != null) OutlinedButton(onClick = onRetry) { Text(stringResource(Res.string.retry), maxLines = 1, softWrap = false) }
-                    // jeden przycisk przełączający po kolei zamiast trzeciego rzędu
-                    OutlinedButton(onClick = nextSort) { Text(sortLabel, maxLines = 1, softWrap = false) }
                 }
+                val filterField: @Composable (Modifier) -> Unit = { modifier ->
+                    OutlinedTextField(
+                        value = filter,
+                        onValueChange = { filter = it },
+                        label = { Text(stringResource(Res.string.filter_liked)) },
+                        modifier = modifier.trackTextInputFocus(),
+                        singleLine = true,
+                    )
                 }
-                Spacer(Modifier.height(8.dp))
-                OutlinedTextField(
-                    value = filter,
-                    onValueChange = { filter = it },
-                    label = { Text(stringResource(Res.string.filter_liked)) },
-                    modifier = Modifier.fillMaxWidth().trackTextInputFocus(),
-                    singleLine = true,
-                )
-                Spacer(Modifier.height(8.dp))
+                if (LocalLandscapePhone.current) {
+                    // Przyciski i filtr w jednym wierszu, żeby na liście mieściło się więcej utworów.
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                        filterField(Modifier.weight(1f))
+                        actions(true, Modifier)
+                    }
+                } else {
+                    BoxWithConstraints(Modifier.fillMaxWidth()) { actions(maxWidth < 520.dp, Modifier.fillMaxWidth()) }
+                    Spacer(Modifier.height(8.dp))
+                    filterField(Modifier.fillMaxWidth())
+                }
+                Spacer(Modifier.height(if (LocalLandscapePhone.current) 4.dp else 8.dp))
                 val onVisibleRangeChanged = rememberPrefetchHandler(shown, container)
                 ScrollableLazyColumn(Modifier.fillMaxSize(), scrollToIndex = shown.indexOfFirst { it.id == playerState.currentTrack?.id }.takeIf { it >= 0 }, onVisibleRangeChanged = onVisibleRangeChanged) {
                     items(shown, key = { "liked-${it.id}" }) { track ->

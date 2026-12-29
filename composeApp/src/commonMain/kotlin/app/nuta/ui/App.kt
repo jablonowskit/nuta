@@ -615,10 +615,14 @@ private fun NutaAppContent(container: AppContainer) {
             val compact = maxWidth < 960.dp
             val sideTabs = compact && useSideTabs(maxWidth, maxHeight)
             val nowPlayingVisible = compact && nowPlayingOpen
+            val tabsVisible = compact && WindowInsets.ime.getBottom(LocalDensity.current) == 0
+            // W poziomie klawiatura zostawia tak mało miejsca, że górne paski też ustępują.
+            val typingInLandscape = sideTabs && !tabsVisible
+            CompositionLocalProvider(LocalPhoneLayout provides compact, LocalLandscapePhone provides sideTabs) {
             // Zasłonięte listy znikają też dla czytnika ekranu.
             Column(Modifier.fillMaxSize().then(if (nowPlayingVisible) Modifier.clearAndSetSemantics {} else Modifier)) {
                 if (compact) {
-                    CompactTopBar(
+                    if (!typingInLandscape) CompactTopBar(
                         title = settingsSection?.takeIf { destination == Destination.SETTINGS }?.let { stringResource(it.title) } ?: compactTitle(destination),
                         onBack = if (selectedPlaylist == null && destination !in TabDestinations) ::goBack else null,
                         updater = container.appUpdater,
@@ -629,7 +633,6 @@ private fun NutaAppContent(container: AppContainer) {
                     )
                 } else TopBar(container.appUpdater) { navigate(Destination.SETTINGS) }
                 // Podczas pisania zakładki ustępują miejsca wynikom wyszukiwania.
-                val tabsVisible = compact && WindowInsets.ime.getBottom(LocalDensity.current) == 0
                 val selectTab: (Destination) -> Unit = { navigate(if (it == Destination.PLAYLISTS) libraryPart else it) }
                 Row(Modifier.weight(1f).fillMaxWidth()) {
                     if (sideTabs && tabsVisible) SideNavigation(destination, selectTab)
@@ -639,7 +642,7 @@ private fun NutaAppContent(container: AppContainer) {
                     }
                     if (!compact) Divider(Modifier.fillMaxHeight().width(1.dp), color = LocalNutaPalette.current.divider)
                     Column(Modifier.weight(1f).fillMaxHeight()) {
-                    if (compact && selectedPlaylist == null && destination in LibraryDestinations) LibraryTabs(destination, ::navigate)
+                    if (compact && !typingInLandscape && selectedPlaylist == null && destination in LibraryDestinations) LibraryTabs(destination, ::navigate)
                     Box(Modifier.weight(1f).fillMaxWidth().padding(horizontal = if (compact) 12.dp else 24.dp, vertical = if (sideTabs) 6.dp else if (compact) 12.dp else 24.dp)) {
                         // Na telefonie kaseta jest na ekranie odtwarzania, a listy zostają czytelne.
                         if (playbackSettings.cassetteBackground && !compact) {
@@ -760,6 +763,7 @@ private fun NutaAppContent(container: AppContainer) {
                         onLyricsVisibleChange = { lyricsVisible = it },
                     )
                 }
+            }
             }
             AnimatedVisibility(nowPlayingVisible, enter = slideInVertically { it }, exit = slideOutVertically { it }) {
                 NowPlayingScreen(

@@ -79,6 +79,7 @@ internal fun TrackRow(
     val longPress: (() -> Unit)? = if (hasMenu) ({ menuOpen = true }) else onLongPress
     BoxWithConstraints(Modifier.fillMaxWidth()) {
     val compact = maxWidth < 520.dp
+    val touch = compact || LocalPhoneLayout.current
     val rowModifier = Modifier.fillMaxWidth()
         .background(if (active) palette.activeHighlight else Color.Transparent, RoundedCornerShape(8.dp))
         .let { base ->
@@ -115,8 +116,8 @@ internal fun TrackRow(
         if (titleAction != null || subtitleAction != null) {
             Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 // Na telefonie jedno duże pole zamiast dwóch małych: „▶” powtarza stuknięcie w wiersz.
-                if (!compact || subtitleAction == null) titleAction?.invoke()
-                CompositionLocalProvider(LocalTrackActionSize provides if (compact) TouchTarget else 24.dp) { subtitleAction?.invoke() }
+                if (!touch || subtitleAction == null) titleAction?.invoke()
+                CompositionLocalProvider(LocalTrackActionSize provides if (touch) TouchTarget else 24.dp) { subtitleAction?.invoke() }
             }
         }
     }
