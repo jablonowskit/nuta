@@ -1,5 +1,6 @@
 package app.nuta.ui
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.size
@@ -47,6 +48,16 @@ internal object NutaIcons {
     )
     val Back = icon("Back", "M20,11H7.83l5.59,-5.59L12,4l-8,8 8,8 1.41,-1.41L7.83,13H20v-2z")
     val Down = icon("Down", "M7.41,8.59L12,13.17l4.59,-4.58L18,10l-6,6 -6,-6 1.41,-1.41z")
+    val Play = icon("Play", "M8,5v14l11,-7z")
+    val Pause = icon("Pause", "M6,19h4V5H6v14zM14,5v14h4V5h-4z")
+    val Previous = icon("Previous", "M6,6h2v12H6zM9.5,12l8.5,6V6z")
+    val Next = icon("Next", "M6,18l8.5,-6L6,6v12zM16,6v12h2V6h-2z")
+    val Rewind = icon("Rewind", "M11,18V6l-8.5,6 8.5,6zM11.5,12l8.5,6V6l-8.5,6z")
+    val Forward = icon("Forward", "M4,18l8.5,-6L4,6v12zM13,6v12l8.5,-6L13,6z")
+    val Loading = icon(
+        "Loading",
+        "M6,2v6l4,4 -4,4v6h12v-6l-4,-4 4,-4V2H6zM16,16.5V20H8v-3.5l4,-4 4,4zM12,11.5l-4,-4V4h8v3.5l-4,4z",
+    )
 
     private fun icon(name: String, path: String): ImageVector =
         ImageVector.Builder(name, defaultWidth = 24.dp, defaultHeight = 24.dp, viewportWidth = 24f, viewportHeight = 24f)
@@ -56,8 +67,17 @@ internal object NutaIcons {
 
 /** Ikona jako przycisk z polem dotyku [TouchTarget]. */
 @Composable
-internal fun IconAction(icon: ImageVector, label: String, color: Color, iconSize: Dp = 24.dp, onClick: () -> Unit) {
-    Box(Modifier.size(TouchTarget).clip(CircleShape).clickable(onClick = onClick), contentAlignment = Alignment.Center) {
+internal fun IconAction(
+    icon: ImageVector,
+    label: String,
+    color: Color,
+    iconSize: Dp = 24.dp,
+    enabled: Boolean = true,
+    size: Dp = TouchTarget,
+    background: Color = Color.Transparent,
+    onClick: () -> Unit,
+) {
+    Box(Modifier.size(size).clip(CircleShape).background(background).clickable(enabled = enabled, onClick = onClick), contentAlignment = Alignment.Center) {
         Icon(icon, contentDescription = label, tint = color, modifier = Modifier.size(iconSize))
     }
 }

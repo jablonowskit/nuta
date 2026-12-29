@@ -55,9 +55,8 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import org.jetbrains.compose.resources.stringResource
 
-/** Znak ze znacznikiem U+FE0E: bez niego telefon rysuje serce i pauzę jako kolorowe emoji. */
+/** Znak ze znacznikiem U+FE0E: bez niego telefon rysuje serce jako kolorowe emoji. */
 internal const val HeartGlyph = "♥\uFE0E"
-private const val PauseGlyph = "⏸\uFE0E"
 
 @Composable
 private fun CompactPlayButton(state: PlayerState, container: AppContainer, prominent: Boolean) {
@@ -66,11 +65,11 @@ private fun CompactPlayButton(state: PlayerState, container: AppContainer, promi
     val loading = state.status == PlayerStatus.LOADING
     val enabled = state.currentTrack != null && !loading
     val primary = MaterialTheme.colors.primary
-    GlyphButton(
-        glyph = if (loading) "⏳︎" else if (playing) PauseGlyph else "▶",
+    IconAction(
+        icon = if (loading) NutaIcons.Loading else if (playing) NutaIcons.Pause else NutaIcons.Play,
         label = stringResource(if (loading) Res.string.status_buffering else if (playing) Res.string.player_pause else Res.string.player_play),
         color = if (prominent) LocalNutaPalette.current.onPrimary else primary,
-        fontSize = if (prominent) 28.sp else 22.sp,
+        iconSize = if (prominent) 36.dp else 30.dp,
         enabled = enabled,
         size = if (prominent) 56.dp else TouchTarget,
         background = if (prominent) primary else Color.Transparent,
@@ -83,18 +82,18 @@ internal fun CompactTransportRow(state: PlayerState, container: AppContainer) {
     val enabled = state.currentTrack != null
     val color = if (enabled) Color.White else LocalNutaPalette.current.onMuted
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly, verticalAlignment = Alignment.CenterVertically) {
-        GlyphButton("⏮", stringResource(Res.string.player_previous), color, 28.sp, enabled) { scope.launch { container.audioPlayer.previous() } }
-        GlyphButton("⏪︎", stringResource(Res.string.player_back_10), color, 24.sp, enabled) {
+        IconAction(NutaIcons.Previous, stringResource(Res.string.player_previous), color, 36.dp, enabled) { scope.launch { container.audioPlayer.previous() } }
+        IconAction(NutaIcons.Rewind, stringResource(Res.string.player_back_10), color, 28.dp, enabled) {
             scope.launch { container.audioPlayer.seekTo((state.positionMs - 10_000).coerceAtLeast(0)) }
         }
         CompactPlayButton(state, container, prominent = true)
-        GlyphButton("⏩︎", stringResource(Res.string.player_forward_10), color, 24.sp, enabled) {
+        IconAction(NutaIcons.Forward, stringResource(Res.string.player_forward_10), color, 28.dp, enabled) {
             scope.launch {
                 val target = state.positionMs + 10_000
                 container.audioPlayer.seekTo(if (state.durationMs > 0) target.coerceAtMost(state.durationMs) else target)
             }
         }
-        GlyphButton("⏭", stringResource(Res.string.player_next), color, 28.sp, enabled) { scope.launch { container.audioPlayer.next() } }
+        IconAction(NutaIcons.Next, stringResource(Res.string.player_next), color, 36.dp, enabled) { scope.launch { container.audioPlayer.next() } }
     }
 }
 
@@ -210,7 +209,7 @@ internal fun MiniPlayerBar(state: PlayerState, container: AppContainer, onOpen: 
             )
         }
         CompactPlayButton(state, container, prominent = false)
-        GlyphButton("⏭", stringResource(Res.string.player_next), if (track != null) Color.White else palette.onMuted, 20.sp, enabled = track != null) {
+        IconAction(NutaIcons.Next, stringResource(Res.string.player_next), if (track != null) Color.White else palette.onMuted, 28.dp, enabled = track != null) {
             scope.launch { container.audioPlayer.next() }
         }
     }
