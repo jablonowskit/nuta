@@ -56,11 +56,27 @@ fun CassetteBackground(
     }
     val angle = rotation.value
     Canvas(modifier) {
-        val width = min(size.width * 0.8f, size.height * 0.8f * CASSETTE_ASPECT)
-        val height = width / CASSETTE_ASPECT
-        val topLeft = Offset((size.width - width) / 2f, (size.height - height) / 2f)
-        drawCassette(topLeft, Size(width, height), angle, progress.coerceIn(0f, 1f), color, hubCutout)
+        val upright = cassetteUpright(size)
+        val cassette = cassetteSize(size)
+        val topLeft = Offset((size.width - cassette.width) / 2f, (size.height - cassette.height) / 2f)
+        // Obrót o 90° w prawo wokół środka: lewa (oddająca) szpula trafia na górę.
+        rotate(if (upright) 90f else 0f) {
+            drawCassette(topLeft, cassette, angle, progress.coerceIn(0f, 1f), color, hubCutout)
+        }
     }
+}
+
+/** Kaseta leży wzdłuż dłuższego boku miejsca, które dostała — na telefonie w pionie stoi. */
+internal fun cassetteUpright(area: Size): Boolean = area.height > area.width
+
+/** Wymiary kasety przed obrotem (szerokość = dłuższy bok), największe mieszczące się w [area]. */
+internal fun cassetteSize(area: Size): Size {
+    val upright = cassetteUpright(area)
+    val fill = if (upright) 0.94f else 0.8f
+    val along = if (upright) area.height else area.width
+    val across = if (upright) area.width else area.height
+    val width = min(along * fill, across * fill * CASSETTE_ASPECT)
+    return Size(width, width / CASSETTE_ASPECT)
 }
 
 private const val CASSETTE_ASPECT = 1.6f
