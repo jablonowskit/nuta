@@ -5,6 +5,7 @@ import androidx.compose.material.LinearProgressIndicator
 import app.nuta.core.BuildInfo
 import app.nuta.update.AppUpdater
 import app.nuta.update.UpdateState
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -19,6 +20,8 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.ButtonDefaults
 import androidx.compose.material.Card
+import androidx.compose.material.Divider
+import androidx.compose.material.Icon
 import androidx.compose.material.MaterialTheme
 import androidx.compose.material.OutlinedButton
 import androidx.compose.material.OutlinedTextField
@@ -28,6 +31,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -35,6 +39,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
@@ -52,31 +57,86 @@ import app.nuta.settings.LoudnessNormalization
 import app.nuta.settings.StreamQuality
 import app.nuta.settings.YouTubeClientProfile
 import app.nuta.ui.Heading
+import app.nuta.ui.NutaIcons
 import app.nuta.ui.ScrollableLazyColumn
 import app.nuta.ui.openUrlInBrowser
 import app.nuta.ui.theme.LocalNutaPalette
 import kotlinx.coroutines.launch
+import org.jetbrains.compose.resources.StringResource
 import org.jetbrains.compose.resources.stringResource
 
+/** Grupy ustawień na telefonie. */
+internal enum class SettingsSection(val title: StringResource, val summary: StringResource, val icon: ImageVector) {
+    APPEARANCE(Res.string.settings_appearance, Res.string.settings_appearance_summary, NutaIcons.Palette),
+    SOUND(Res.string.settings_sound, Res.string.settings_sound_summary, NutaIcons.Volume),
+    SOURCES(Res.string.settings_sources, Res.string.settings_sources_summary, NutaIcons.Person),
+    STORAGE(Res.string.settings_storage, Res.string.settings_storage_summary, NutaIcons.Download),
+}
+
+/** Telefon: menu grup, a po wybraniu sama grupa. „Wstecz” obsługuje NutaApp, bo zna też pasek tytułu. */
 @Composable
-internal fun SettingsScreen(container: AppContainer, authWarning: String? = null) {
-    val settings by container.playbackSettings.settings.collectAsState()
+internal fun CompactSettingsScreen(
+    container: AppContainer,
+    section: SettingsSection?,
+    onSectionChange: (SettingsSection) -> Unit,
+    authWarning: String? = null,
+) {
+    if (section != null) {
+        // key: każda grupa zaczyna od góry, zamiast dziedziczyć przewinięcie poprzedniej.
+        key(section) { SettingsScreen(container, authWarning, section) }
+        return
+    }
     val palette = LocalNutaPalette.current
     ScrollableLazyColumn(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        if (!authWarning.isNullOrBlank()) {
-            item {
-                Card(backgroundColor = MaterialTheme.colors.surface, modifier = Modifier.fillMaxWidth()) {
-                    Text(
-                        authWarning,
-                        color = palette.danger,
-                        modifier = Modifier.padding(16.dp),
-                        fontWeight = FontWeight.Bold,
-                    )
+        if (!authWarning.isNullOrBlank()) item { AuthWarningCard(authWarning) }
+        item {
+            Card(backgroundColor = MaterialTheme.colors.surface, shape = RoundedCornerShape(10.dp), modifier = Modifier.fillMaxWidth()) {
+                Column {
+                    SettingsSection.entries.forEachIndexed { index, item ->
+                        if (index > 0) Divider(color = palette.divider)
+                        Row(
+                            Modifier.fillMaxWidth().clickable { onSectionChange(item) }.padding(horizontal = 16.dp, vertical = 14.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(16.dp),
+                        ) {
+                            Icon(item.icon, contentDescription = null, tint = MaterialTheme.colors.primary)
+                            Column(Modifier.weight(1f)) {
+                                Text(stringResource(item.title), fontWeight = FontWeight.Bold, fontSize = 16.sp)
+                                Text(stringResource(item.summary), color = palette.muted, fontSize = 12.sp)
+                            }
+                            Icon(NutaIcons.Right, contentDescription = null, tint = palette.muted)
+                        }
+                    }
                 }
             }
         }
         container.appUpdater?.let { updater -> item { UpdateGroup(updater) } }
-        item {
+        item { Text("Nuta • by jablonowskit", color = palette.muted, fontSize = 11.sp) }
+    }
+}
+
+@Composable
+private fun AuthWarningCard(text: String) {
+    Card(backgroundColor = MaterialTheme.colors.surface, modifier = Modifier.fillMaxWidth()) {
+        Text(text, color = LocalNutaPalette.current.danger, modifier = Modifier.padding(16.dp), fontWeight = FontWeight.Bold)
+    }
+}
+
+/** Wszystkie ustawienia na jednej liście (komputer) albo tylko z grupy [section] (telefon). */
+@Composable
+internal fun SettingsScreen(container: AppContainer, authWarning: String? = null, section: SettingsSection? = null) {
+    val settings by container.playbackSettings.settings.collectAsState()
+    ScrollableLazyColumn(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        fun entry(group: SettingsSection, content: @Composable () -> Unit) {
+            if (section == null || section == group) item { content() }
+        }
+        if (!authWarning.isNullOrBlank() && (section == null || section == SettingsSection.SOURCES)) {
+            item {
+                AuthWarningCard(authWarning)
+            }
+        }
+        if (section == null) container.appUpdater?.let { updater -> item { UpdateGroup(updater) } }
+        entry(SettingsSection.APPEARANCE) {
             SettingsGroup(stringResource(Res.string.font_size_title), stringResource(Res.string.font_size_desc)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text("${(settings.fontScale * 100).toInt()}%", modifier = Modifier.width(48.dp))
@@ -90,7 +150,7 @@ internal fun SettingsScreen(container: AppContainer, authWarning: String? = null
                 }
             }
         }
-        item {
+        entry(SettingsSection.SOUND) {
             SettingsGroup(stringResource(Res.string.quality_title), stringResource(Res.string.quality_desc)) {
                 SettingOptions(
                     options = listOf(
@@ -103,7 +163,7 @@ internal fun SettingsScreen(container: AppContainer, authWarning: String? = null
                 ) { value -> container.playbackSettings.update { it.copy(quality = value) } }
             }
         }
-        item {
+        entry(SettingsSection.SOUND) {
             SettingsGroup(stringResource(Res.string.codec_title), stringResource(Res.string.codec_desc)) {
                 SettingOptions(
                     options = listOf(CodecPreference.AUTO to stringResource(Res.string.option_auto), CodecPreference.AAC to "AAC", CodecPreference.OPUS to "Opus"),
@@ -111,7 +171,7 @@ internal fun SettingsScreen(container: AppContainer, authWarning: String? = null
                 ) { value -> container.playbackSettings.update { it.copy(codec = value) } }
             }
         }
-        item {
+        entry(SettingsSection.STORAGE) {
             SettingsGroup(stringResource(Res.string.buffer_title), stringResource(Res.string.buffer_desc)) {
                 SettingOptions(
                     options = listOf(BufferSize.SMALL to stringResource(Res.string.buffer_small), BufferSize.STANDARD to stringResource(Res.string.option_standard), BufferSize.LARGE to stringResource(Res.string.buffer_large)),
@@ -119,7 +179,7 @@ internal fun SettingsScreen(container: AppContainer, authWarning: String? = null
                 ) { value -> container.playbackSettings.update { it.copy(bufferSize = value) } }
             }
         }
-        item {
+        entry(SettingsSection.SOUND) {
             SettingsGroup(stringResource(Res.string.loudness_title), stringResource(Res.string.loudness_desc)) {
                 SettingOptions(
                     options = listOf(
@@ -131,7 +191,7 @@ internal fun SettingsScreen(container: AppContainer, authWarning: String? = null
                 ) { value -> container.playbackSettings.update { it.copy(loudnessNormalization = value) } }
             }
         }
-        item {
+        entry(SettingsSection.SOUND) {
             SettingsGroup(stringResource(Res.string.equalizer_title), stringResource(Res.string.equalizer_desc)) {
                 SettingOptions(
                     options = listOf(
@@ -145,7 +205,7 @@ internal fun SettingsScreen(container: AppContainer, authWarning: String? = null
                 ) { value -> container.playbackSettings.update { it.copy(equalizer = value) } }
             }
         }
-        item {
+        entry(SettingsSection.SOURCES) {
             SettingsGroup(
                 "Źródło audio",
                 "Skąd rozwiązywać strumień audio dla utworów. Automatycznie próbuje YouTube, a przy błędzie samo przełącza się na SoundCloud dla tego utworu. SoundCloud ma mniejszą bibliotekę i niższą jakość (128kbps mp3), ale nie podlega tym samym ograniczeniom co YouTube.",
@@ -160,7 +220,7 @@ internal fun SettingsScreen(container: AppContainer, authWarning: String? = null
                 ) { value -> container.playbackSettings.update { it.copy(audioSource = value) } }
             }
         }
-        item {
+        entry(SettingsSection.SOURCES) {
             SettingsGroup(
                 "Źródło danych",
                 "Skąd brać wyszukiwanie, playlisty, ulubione i rekomendacje. ListenBrainz całkowicie zastępuje Spotify (wyszukiwanie przez MusicBrainz, reszta przez ListenBrainz) — audio nadal leci z YouTube/SoundCloud jak dziś.",
@@ -197,7 +257,7 @@ internal fun SettingsScreen(container: AppContainer, authWarning: String? = null
                 }
             }
         }
-        item {
+        entry(SettingsSection.SOURCES) {
             SettingsGroup(
                 "Profil klienta YouTube",
                 "Profil używany do rozwiązywania strumienia YouTube. AUTO wybiera aktualnie wspierany profil VISIONOS; przełączenie na SoundCloud realizuje ustawienie Źródło audio = AUTO.",
@@ -211,7 +271,7 @@ internal fun SettingsScreen(container: AppContainer, authWarning: String? = null
                 ) { value -> container.playbackSettings.update { it.copy(youtubeClientProfile = value) } }
             }
         }
-        item {
+        entry(SettingsSection.STORAGE) {
             SettingsGroup(stringResource(Res.string.prefetch_title), stringResource(Res.string.prefetch_desc)) {
                 SettingOptions(
                     options = listOf(false to stringResource(Res.string.loudness_off), true to stringResource(Res.string.option_enabled)),
@@ -219,7 +279,7 @@ internal fun SettingsScreen(container: AppContainer, authWarning: String? = null
                 ) { value -> container.playbackSettings.update { it.copy(prefetchEnabled = value) } }
             }
         }
-        item {
+        entry(SettingsSection.APPEARANCE) {
             SettingsGroup(stringResource(Res.string.theme_title), stringResource(Res.string.theme_desc)) {
                 SettingOptions(
                     options = listOf(
@@ -232,7 +292,7 @@ internal fun SettingsScreen(container: AppContainer, authWarning: String? = null
                 ) { value -> container.playbackSettings.update { it.copy(theme = value) } }
             }
         }
-        item {
+        entry(SettingsSection.APPEARANCE) {
             SettingsGroup(stringResource(Res.string.cassette_background_title), stringResource(Res.string.cassette_background_desc)) {
                 SettingOptions(
                     options = listOf(false to stringResource(Res.string.loudness_off), true to stringResource(Res.string.option_enabled)),
@@ -240,7 +300,7 @@ internal fun SettingsScreen(container: AppContainer, authWarning: String? = null
                 ) { value -> container.playbackSettings.update { it.copy(cassetteBackground = value) } }
             }
         }
-        item {
+        entry(SettingsSection.APPEARANCE) {
             SettingsGroup(stringResource(Res.string.load_covers_title), stringResource(Res.string.load_covers_desc)) {
                 SettingOptions(
                     options = listOf(false to stringResource(Res.string.loudness_off), true to stringResource(Res.string.option_enabled)),
@@ -249,7 +309,7 @@ internal fun SettingsScreen(container: AppContainer, authWarning: String? = null
             }
         }
         container.offline?.let { library ->
-            item {
+            entry(SettingsSection.STORAGE) {
                 val offline by library.state.collectAsState()
                 var confirmRemove by remember { mutableStateOf(false) }
                 val palette = LocalNutaPalette.current
@@ -288,7 +348,7 @@ internal fun SettingsScreen(container: AppContainer, authWarning: String? = null
                 }
             }
         }
-        item {
+        entry(SettingsSection.STORAGE) {
             var cacheBytes by remember { mutableStateOf<Long?>(null) }
             var clearedJustNow by remember { mutableStateOf(false) }
             var refreshTrigger by remember { mutableStateOf(0) }
@@ -327,7 +387,7 @@ internal fun SettingsScreen(container: AppContainer, authWarning: String? = null
                 Text(stringResource(Res.string.cache_limit_restart_note), color = palette.muted, fontSize = 11.sp)
             }
         }
-        item {
+        if (section == null) item {
             val palette = LocalNutaPalette.current
             Text(
                 stringResource(Res.string.settings_footer),

@@ -80,7 +80,9 @@ import app.nuta.ui.screens.PlaylistsScreen
 import app.nuta.ui.screens.QueueScreen
 import app.nuta.ui.screens.SearchScreen
 import app.nuta.ui.screens.StatsScreen
+import app.nuta.ui.screens.CompactSettingsScreen
 import app.nuta.ui.screens.SettingsScreen
+import app.nuta.ui.screens.SettingsSection
 import app.nuta.ui.theme.LocalNutaPalette
 import app.nuta.ui.theme.ProvideNutaPalette
 import app.nuta.ui.theme.toPalette
@@ -244,6 +246,8 @@ private fun NutaAppContent(container: AppContainer) {
         var destination by rememberSaveable(
             stateSaver = Saver<Destination, String>(save = { it.name }, restore = { name -> Destination.valueOf(name) }),
         ) { mutableStateOf(Destination.HOME) }
+        // Otwarta grupa ustawień na telefonie; null to menu grup.
+        var settingsSection by rememberSaveable { mutableStateOf<SettingsSection?>(null) }
         var selectedPlaylist by remember { mutableStateOf<Playlist?>(null) }
         // ListenBrainz nie ma okładek playlist, a lista zapisanych playlist przychodzi bez utworów —
         // okładkę (pierwszego utworu z okładką) zapamiętujemy przy otwarciu playlisty.
@@ -282,6 +286,8 @@ private fun NutaAppContent(container: AppContainer) {
                 loadError = null
             } else if (selectedPlaylist != null) {
                 selectedPlaylist = null
+            } else if (destination == Destination.SETTINGS && settingsSection != null) {
+                settingsSection = null
             } else {
                 navigatingBack = true
                 destination = destinationHistory.removeLastOrNull() ?: Destination.HOME
@@ -369,6 +375,7 @@ private fun NutaAppContent(container: AppContainer) {
         fun navigate(target: Destination) {
             openJob?.cancel()
             retryOpen = null
+            settingsSection = null
             destination = target
             selectedPlaylist = null
             loadError = null
@@ -610,7 +617,7 @@ private fun NutaAppContent(container: AppContainer) {
             Column(Modifier.fillMaxSize().then(if (nowPlayingVisible) Modifier.clearAndSetSemantics {} else Modifier)) {
                 if (compact) {
                     CompactTopBar(
-                        title = compactTitle(destination),
+                        title = settingsSection?.takeIf { destination == Destination.SETTINGS }?.let { stringResource(it.title) } ?: compactTitle(destination),
                         onBack = if (selectedPlaylist == null && destination !in TabDestinations) ::goBack else null,
                         updater = container.appUpdater,
                         onOpenSettings = { navigate(Destination.SETTINGS) }.takeIf { destination != Destination.SETTINGS },
@@ -700,7 +707,9 @@ private fun NutaAppContent(container: AppContainer) {
                                 Destination.STATS -> StatsScreen(playerState, container, onArtist = ::selectArtist)
                                 Destination.HISTORY -> HistoryScreen(playerState, container, onAddToPlaylist = ::openAddToPlaylistDialog)
                                 Destination.QUEUE -> QueueScreen(playerState, container)
-                                Destination.SETTINGS -> SettingsScreen(container, authWarning = listenBrainzAuthWarning)
+                                Destination.SETTINGS -> if (compact) {
+                                    CompactSettingsScreen(container, settingsSection, { settingsSection = it }, listenBrainzAuthWarning)
+                                } else SettingsScreen(container, authWarning = listenBrainzAuthWarning)
                                 Destination.DIAGNOSTICS -> DiagnosticsScreen(container)
                             } }
                         }

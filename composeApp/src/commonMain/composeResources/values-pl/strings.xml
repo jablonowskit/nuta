@@ -112,6 +112,14 @@
     <string name="loudness_off">Wyłączone</string>
     <string name="loudness_gentle">Łagodne</string>
     <string name="loudness_normal">Normalne</string>
+    <string name="settings_appearance">Wygląd</string>
+    <string name="settings_appearance_summary">Skórka, kaseta, okładki, wielkość czcionki</string>
+    <string name="settings_sound">Dźwięk</string>
+    <string name="settings_sound_summary">Jakość, kodek, głośność, korektor</string>
+    <string name="settings_sources">Konto i źródła</string>
+    <string name="settings_sources_summary">Spotify lub ListenBrainz, skąd brać audio</string>
+    <string name="settings_storage">Pobieranie i pamięć</string>
+    <string name="settings_storage_summary">Pobrane utwory, cache, bufor</string>
     <string name="settings_footer">Domyślne ustawienie: jakość auto, kodek auto i standardowy bufor.</string>
     <string name="cache_title">Cache strumieni</string>
     <string name="cache_desc">Zbuforowane dane audio zapisane na tym urządzeniu</string>

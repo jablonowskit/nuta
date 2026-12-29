@@ -110,6 +110,14 @@
     <string name="loudness_off">Off</string>
     <string name="loudness_gentle">Gentle</string>
     <string name="loudness_normal">Normal</string>
+    <string name="settings_appearance">Appearance</string>
+    <string name="settings_appearance_summary">Theme, cassette, covers, font size</string>
+    <string name="settings_sound">Sound</string>
+    <string name="settings_sound_summary">Quality, codec, loudness, equalizer</string>
+    <string name="settings_sources">Account and sources</string>
+    <string name="settings_sources_summary">Spotify or ListenBrainz, where audio comes from</string>
+    <string name="settings_storage">Downloads and storage</string>
+    <string name="settings_storage_summary">Downloaded tracks, cache, buffer</string>
     <string name="settings_footer">Default: auto quality, auto codec, and a standard buffer.</string>
     <string name="cache_title">Stream cache</string>
     <string name="cache_desc">Buffered audio stream data stored on this device</string>
