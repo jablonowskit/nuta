@@ -50,7 +50,8 @@ internal fun PlaylistCard(playlist: Playlist, onClick: () -> Unit) {
                 Text(playlist.name, fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis)
                 Text(playlist.description, color = palette.muted, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
-            if (!compact) Text(pluralStringResource(Res.plurals.track_count, playlist.tracks.size, playlist.tracks.size), color = palette.muted, fontSize = 12.sp)
+            // Lista playlist przychodzi bez utworów, więc zero znaczy tu „nie wiadomo”.
+            if (!compact && playlist.tracks.isNotEmpty()) Text(pluralStringResource(Res.plurals.track_count, playlist.tracks.size, playlist.tracks.size), color = palette.muted, fontSize = 12.sp)
         }
     }
     }

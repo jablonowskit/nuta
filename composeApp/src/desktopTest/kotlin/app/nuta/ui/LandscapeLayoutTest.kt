@@ -13,6 +13,7 @@ import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import app.nuta.core.models.Destination
+import app.nuta.ui.screens.isLowPane
 import app.nuta.ui.theme.LocalNutaPalette
 import kotlinx.coroutines.Dispatchers
 import java.io.File
@@ -30,6 +31,13 @@ class LandscapeLayoutTest {
         assertFalse(useSideTabs(360.dp, 340.dp))
         // zwężone okno na komputerze
         assertFalse(useSideTabs(900.dp, 700.dp))
+    }
+
+    @Test
+    fun shortPlaylistHeaderOnlyInLowPane() {
+        assertTrue(isLowPane(610.dp, 250.dp))
+        assertFalse(isLowPane(340.dp, 300.dp))
+        assertFalse(isLowPane(700.dp, 600.dp))
     }
 
     @Test

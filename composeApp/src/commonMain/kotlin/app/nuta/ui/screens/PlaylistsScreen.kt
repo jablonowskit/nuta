@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -30,6 +31,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.nuta.AppContainer
@@ -92,37 +96,32 @@ internal fun PlaylistDetails(
 ) {
     val scope = rememberCoroutineScope()
     var editing by remember(playlist.id) { mutableStateOf(false) }
+    val backLabel = stringResource(Res.string.back)
+    BoxWithConstraints(Modifier.fillMaxSize()) {
+    val low = isLowPane(maxWidth, maxHeight)
     Column(Modifier.fillMaxSize()) {
-        // Szczegóły playlisty przykrywają cały obszar treści, a wejście tutaj z Szukaj nie miało
-        // wyjścia: jedyną drogą powrotu była zmiana zakładki, która kasowała wyniki wyszukiwania.
-        TextButton(onClick = onBack, contentPadding = PaddingValues(0.dp)) {
-            Text("‹ ${stringResource(Res.string.back)}", maxLines = 1, softWrap = false)
-        }
-        Heading(playlist.name, playlist.description)
-        Spacer(Modifier.height(16.dp))
         val canEdit = playlist.editable && (editing || playlist.tracks.isNotEmpty())
-        BoxWithConstraints(Modifier.fillMaxWidth()) {
-        val compact = maxWidth < 520.dp
-        Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-            Button(onClick = { scope.launch { container.audioPlayer.setQueue(playlist.tracks); container.audioPlayer.play() } }) { Text(stringResource(Res.string.play_all), maxLines = 1, softWrap = false) }
-            if (compact) {
-                // W trakcie edycji wyjście z niej musi być na wierzchu, nie w menu.
-                if (editing) OutlinedButton(onClick = { editing = false }) { Text(stringResource(Res.string.playlist_edit_done), maxLines = 1, softWrap = false) }
-                OverflowMenu(stringResource(Res.string.more_actions), MaterialTheme.colors.primary) { close ->
-                    DropdownMenuItem(onClick = { close(); scope.launch { container.audioPlayer.appendToQueue(playlist.tracks) } }) { Text(stringResource(Res.string.add_all_to_queue)) }
-                    if (playlist.id != OfflinePlaylistId) DownloadAllMenuItem(playlist.tracks, close)
-                    if (canEdit && !editing) DropdownMenuItem(onClick = { close(); editing = true }) { Text(stringResource(Res.string.playlist_edit)) }
+        if (low) {
+            // Telefon w poziomie: pełny nagłówek zostawiał miejsce na jeden utwór.
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                TextButton(onClick = onBack, modifier = Modifier.weight(1f), contentPadding = PaddingValues(0.dp)) {
+                    Text("‹ ${playlist.name}", Modifier.fillMaxWidth().semantics { contentDescription = "$backLabel, ${playlist.name}" }, fontSize = 18.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
-                return@Row
+                Spacer(Modifier.width(8.dp))
+                PlaylistActions(playlist, container, compact = true, canEdit = canEdit, editing = editing, onEditing = { editing = it })
             }
-            OutlinedButton(onClick = { scope.launch { container.audioPlayer.appendToQueue(playlist.tracks) } }) { Text(stringResource(Res.string.add_all_to_queue), maxLines = 1, softWrap = false) }
-            if (playlist.id != OfflinePlaylistId) DownloadAllButton(playlist.tracks)
-            if (canEdit) OutlinedButton(onClick = { editing = !editing }) {
-                Text(stringResource(if (editing) Res.string.playlist_edit_done else Res.string.playlist_edit), maxLines = 1, softWrap = false)
+            Spacer(Modifier.height(4.dp))
+        } else {
+            // Szczegóły playlisty przykrywają cały obszar treści, a wejście tutaj z Szukaj nie miało
+            // wyjścia: jedyną drogą powrotu była zmiana zakładki, która kasowała wyniki wyszukiwania.
+            TextButton(onClick = onBack, contentPadding = PaddingValues(0.dp)) {
+                Text("‹ $backLabel", maxLines = 1, softWrap = false)
             }
+            Heading(playlist.name, playlist.description)
+            Spacer(Modifier.height(16.dp))
+            PlaylistActions(playlist, container, compact = this@BoxWithConstraints.maxWidth < 520.dp, canEdit = canEdit, editing = editing, onEditing = { editing = it }, modifier = Modifier.fillMaxWidth())
+            Spacer(Modifier.height(16.dp))
         }
-        }
-        Spacer(Modifier.height(16.dp))
         if (editing) {
             PlaylistEditor(playlist, container, onTracksChanged)
             return@Column
@@ -145,6 +144,41 @@ internal fun PlaylistDetails(
                     TrackQueueButton { scope.launch { container.audioPlayer.appendToQueue(listOf(track)) } }
                 }, onLongPress = { onAddToPlaylist(track) }, onPlayNext = { scope.launch { container.audioPlayer.insertNext(listOf(track)) } }, onRadio = { scope.launch { startTrackRadio(container, track) } }, onShare = { shareTrack(container, track) }, onVideo = { openMusicVideo(track) })
             }
+        }
+    }
+    }
+}
+
+/** Panel szeroki, ale niski — telefon w poziomie. */
+internal fun isLowPane(width: Dp, height: Dp) = width >= 400.dp && height < 320.dp
+
+@Composable
+private fun PlaylistActions(
+    playlist: Playlist,
+    container: AppContainer,
+    compact: Boolean,
+    canEdit: Boolean,
+    editing: Boolean,
+    onEditing: (Boolean) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val scope = rememberCoroutineScope()
+    Row(modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+        Button(onClick = { scope.launch { container.audioPlayer.setQueue(playlist.tracks); container.audioPlayer.play() } }) { Text(stringResource(Res.string.play_all), maxLines = 1, softWrap = false) }
+        if (compact) {
+            // W trakcie edycji wyjście z niej musi być na wierzchu, nie w menu.
+            if (editing) OutlinedButton(onClick = { onEditing(false) }) { Text(stringResource(Res.string.playlist_edit_done), maxLines = 1, softWrap = false) }
+            OverflowMenu(stringResource(Res.string.more_actions), MaterialTheme.colors.primary) { close ->
+                DropdownMenuItem(onClick = { close(); scope.launch { container.audioPlayer.appendToQueue(playlist.tracks) } }) { Text(stringResource(Res.string.add_all_to_queue)) }
+                if (playlist.id != OfflinePlaylistId) DownloadAllMenuItem(playlist.tracks, close)
+                if (canEdit && !editing) DropdownMenuItem(onClick = { close(); onEditing(true) }) { Text(stringResource(Res.string.playlist_edit)) }
+            }
+            return@Row
+        }
+        OutlinedButton(onClick = { scope.launch { container.audioPlayer.appendToQueue(playlist.tracks) } }) { Text(stringResource(Res.string.add_all_to_queue), maxLines = 1, softWrap = false) }
+        if (playlist.id != OfflinePlaylistId) DownloadAllButton(playlist.tracks)
+        if (canEdit) OutlinedButton(onClick = { onEditing(!editing) }) {
+            Text(stringResource(if (editing) Res.string.playlist_edit_done else Res.string.playlist_edit), maxLines = 1, softWrap = false)
         }
     }
 }
