@@ -7,11 +7,15 @@ import app.nuta.core.models.SearchResult
 import app.nuta.core.models.Track
 import app.nuta.domain.SpotifyRepository
 import app.nuta.spotify.SpotifyWebToken
+import app.nuta.spotify.findWeeklyPlaylists
+import app.nuta.spotify.orderHomePlaylists
 import android.content.SharedPreferences
 import android.util.Base64
 import java.net.HttpURLConnection
 import java.net.URL
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
@@ -33,7 +37,8 @@ class SpotifyAndroidRepository(
 ) : SpotifyRepository {
     private val json = Json { ignoreUnknownKeys = true }
 
-    override suspend fun getPlaylists(): List<Playlist> {
+    override suspend fun getPlaylists(): List<Playlist> = coroutineScope {
+        val weekly = async { findWeeklyPlaylists(logger, ::searchPlaylists) }
         val root = query("home", HOME_HASH, JsonObject(mapOf(
             "homeEndUserIntegration" to JsonPrimitive("INTEGRATION_WEB_PLAYER"),
             "timeZone" to JsonPrimitive("Europe/Warsaw"),
@@ -41,7 +46,7 @@ class SpotifyAndroidRepository(
             "sectionItemsLimit" to JsonPrimitive(20),
             "includeEpisodeContentRatingsV2" to JsonPrimitive(false),
         )))
-        return collectPlaylists(root).distinctBy(Playlist::id).take(60)
+        orderHomePlaylists(collectPlaylists(root), weekly.await())
     }
 
     override suspend fun getSavedPlaylists(): List<Playlist> = withContext(Dispatchers.IO) {

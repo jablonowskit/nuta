@@ -612,7 +612,7 @@ Ponieważ profil JCEF nie odtwarza niezawodnie sesyjnych cookies między kontene
 
 Jeżeli używana wersja JCEF nie udostępni cookies przez visitor API, wersja testowa zapisuje token i jego termin ważności bez szyfrowania w `spotify-session/token.test.json`. Po restarcie token jest używany tylko wtedy, gdy nadal jest ważny. Zapis tokenu nie może blokować pomyślnie zakończonego logowania. Plik testowy nie może trafić do wydania produkcyjnego.
 
-Ekran główny pobiera spersonalizowane playlisty z wewnętrznej operacji Spotify Web `home`. Mapper wybiera elementy `spotify:playlist:*` i ignoruje nieobsługiwane albumy, podcasty oraz inne typy. Utwory playlisty są pobierane dopiero po jej wybraniu, aby ograniczyć transfer i zużycie energii.
+Ekran główny pobiera spersonalizowane playlisty z wewnętrznej operacji Spotify Web `home`. Mapper wybiera elementy `spotify:playlist:*` i ignoruje nieobsługiwane albumy, podcasty oraz inne typy. Od 2026-12-29 playlisty tworzone dla użytkownika (daylist, miksy) są na początku listy: `home` zwraca je za radiami i składankami. Sekcji „Przygotowano dla…” z aplikacji mobilnej `home` nie zwraca (sprawdzone logiem na telefonie), dlatego „Discover Weekly” i „Release Radar” dochodzą przez `searchPlaylists` (`HomePlaylistOrder.kt`). Utwory playlisty są pobierane dopiero po jej wybraniu, aby ograniczyć transfer i zużycie energii.
 
 ## Radio utworu
 

@@ -45,6 +45,7 @@ class SpotifyWebSearchRepository(
         logger.info("SpotifyHome", "home_started", "Pobieranie rekomendacji strony głównej", operationId)
         return try {
             val token = validToken()
+            val weekly = findWeeklyPlaylists(logger) { name -> searchPlaylistsWeb(name, token) }
             val body = JsonObject(mapOf(
                 "variables" to JsonObject(mapOf(
                     "homeEndUserIntegration" to JsonPrimitive("INTEGRATION_WEB_PLAYER"),
@@ -60,7 +61,7 @@ class SpotifyWebSearchRepository(
                 )))),
             )).toString()
             val root = postJson("https://api-partner.spotify.com/pathfinder/v2/query", body, token)
-            val playlists = collectPlaylists(root).distinctBy(Playlist::id).take(60)
+            val playlists = orderHomePlaylists(collectPlaylists(root), weekly)
             logger.info("SpotifyHome", "home_completed", "Pobrano rekomendowane playlisty", operationId, mapOf("count" to playlists.size.toString()))
             playlists
         } catch (error: Throwable) {
@@ -271,6 +272,23 @@ class SpotifyWebSearchRepository(
         }
     }
 
+    /** Wyszukiwanie playlist jak w web-playerze (to samo zapytanie co na Androidzie), z personalizacją konta. */
+    private suspend fun searchPlaylistsWeb(name: String, token: SpotifyWebToken): List<Playlist> {
+        val body = JsonObject(mapOf(
+            "variables" to JsonObject(mapOf(
+                "searchTerm" to JsonPrimitive(name), "offset" to JsonPrimitive(0), "limit" to JsonPrimitive(30),
+                "numberOfTopResults" to JsonPrimitive(20), "includeAudiobooks" to JsonPrimitive(true),
+                "includeAuthors" to JsonPrimitive(false), "includePreReleases" to JsonPrimitive(false),
+                "includeAlbumPreReleases" to JsonPrimitive(true), "includeEpisodeContentRatingsV2" to JsonPrimitive(true),
+            )),
+            "operationName" to JsonPrimitive("searchPlaylists"),
+            "extensions" to JsonObject(mapOf("persistedQuery" to JsonObject(mapOf(
+                "version" to JsonPrimitive(1), "sha256Hash" to JsonPrimitive(SearchPlaylistsHash),
+            )))),
+        )).toString()
+        return collectPlaylists(postJson("https://api-partner.spotify.com/pathfinder/v2/query", body, token))
+    }
+
     private data class SearchPayload(val tracks: List<Track>, val root: JsonObject)
 
     private suspend fun searchPayload(query: String, token: SpotifyWebToken): SearchPayload {
@@ -436,6 +454,7 @@ class SpotifyWebSearchRepository(
     }
 
     companion object {
+        private const val SearchPlaylistsHash = "af1730623dc1248b75a61a18bad1f47f1fc7eff802fb0676683de88815c958d8"
         private const val SearchTracksHash = "bc1ca2fcd0ba1013a0fc88e6cc4f190af501851e3dafd3e1ef85840297694428"
         private const val HomeHash = "76243c78b0e20ecdbe41b794dec8cbe73f75e585b0a7201b8d2e84578412847a"
         private const val PlaylistContentsHash = "a65e12194ed5fc443a1cdebed5fabe33ca5b07b987185d63c72483867ad13cb4"
