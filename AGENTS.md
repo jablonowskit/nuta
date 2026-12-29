@@ -10,6 +10,8 @@
   literówka nie kosztowała pełnego cyklu CI (~7 min). Nie buduje artefaktów wydania ani
   `:androidApp` (brak lokalnego SDK) i nie zastępuje Dockera ani CI — jest wyłącznie
   szybkim filtrem przed pushem. Wymaga JDK 25+ (desktop celuje w `JVM_25`).
+- Szybkie sprawdzenie przed pushem w Dockerze (WSL2): `scripts/check-wsl.sh` — przyrostowa kompilacja
+  i testy w ok. 20 s; `scripts/check-wsl.sh android` kompiluje `:androidApp`. APK na telefon buduje CI.
 - Aplikację Linux w Dockerze uruchamiaj za pomocą `scripts/run.ps1`.
 - Lokalne okno Windows (ustawienia zostają w `%USERPROFILE%\.local\share\nuta`,
   przebudowanie ich nie kasuje): `scripts/run-windows.ps1`.
